@@ -72,50 +72,32 @@ internal static class AndroidTouchInput
         }
     }
 
-    internal static KeyboardState ApplyMovement(
-        KeyboardState keyboard, TouchCollection touches, int width, int height, bool isInGame)
+    internal static void SetMovement(int x, int y)
     {
-        var keys = keyboard.GetPressedKeys().ToList();
-        lock (Sync) keys.AddRange(VirtualKeys);
-        if (isInGame)
+        lock (Sync)
         {
-            var screenW = TouchPanel.DisplayWidth > 0 ? TouchPanel.DisplayWidth : width;
-            var screenH = TouchPanel.DisplayHeight > 0 ? TouchPanel.DisplayHeight : height;
-            var center = new Vector2(screenW * .18f, screenH * .77f);
-            var dead = Math.Max(10f, screenH * .05f);
-            foreach (var touch in touches)
-            {
-                if (touch.State is not (TouchLocationState.Pressed or TouchLocationState.Moved)) continue;
-                if (touch.Position.X >= screenW * .42f || touch.Position.Y <= screenH * .34f) continue;
-                var delta = touch.Position - center;
-                if (Math.Abs(delta.X) > dead)
-                {
-                    keys.Add(delta.X > 0 ? Keys.Right : Keys.Left);
-                    keys.Add(delta.X > 0 ? Keys.D : Keys.A);
-                }
-                if (Math.Abs(delta.Y) > dead)
-                {
-                    keys.Add(delta.Y > 0 ? Keys.Down : Keys.Up);
-                    keys.Add(delta.Y > 0 ? Keys.S : Keys.W);
-                }
-                break;
-            }
+            SetVirtualKey(Keys.A, x < 0);
+            SetVirtualKey(Keys.D, x > 0);
+            SetVirtualKey(Keys.W, y < 0);
+            SetVirtualKey(Keys.S, y > 0);
         }
-        return new KeyboardState(keys.Distinct().ToArray(), keyboard.CapsLock, keyboard.NumLock);
+    }
+
+    internal static KeyboardState ApplyMovement(KeyboardState keyboard)
+    {
+        lock (Sync)
+            return new KeyboardState(keyboard.GetPressedKeys().Concat(VirtualKeys).Distinct().ToArray(),
+                keyboard.CapsLock, keyboard.NumLock);
     }
 
     internal static MouseState ApplyPointer(
-        MouseState mouse, TouchCollection touches, int width, int height, bool isInGame)
+        MouseState mouse, TouchCollection touches)
     {
-        var screenW = TouchPanel.DisplayWidth > 0 ? TouchPanel.DisplayWidth : width;
-        var screenH = TouchPanel.DisplayHeight > 0 ? TouchPanel.DisplayHeight : height;
         lock (Sync)
         {
             foreach (var touch in touches)
             {
                 if (touch.State is not (TouchLocationState.Pressed or TouchLocationState.Moved)) continue;
-                if (isInGame && touch.Position.X < screenW * .42f &&
-                    touch.Position.Y > screenH * .34f) continue;
                 _cursorX = touch.Position.X;
                 _cursorY = touch.Position.Y;
                 _virtualPointerReady = true;

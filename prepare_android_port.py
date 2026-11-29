@@ -458,13 +458,8 @@ replace_once(input_cs, 'var mouseState = Mouse.GetState();\n\n            if (mo
 """var mouseState = Mouse.GetState();
 #if ANDROID
             var touches = Microsoft.Xna.Framework.Input.Touch.TouchPanel.GetState();
-            var viewport = mMyGame.GraphicsDevice.Viewport;
-            mouseState = AndroidTouchInput.ApplyPointer(
-                mouseState, touches, viewport.Width, viewport.Height,
-                Globals.GameState == GameStates.InGame);
-            keyboardState = AndroidTouchInput.ApplyMovement(
-                keyboardState, touches, viewport.Width, viewport.Height,
-                Globals.GameState == GameStates.InGame);
+            mouseState = AndroidTouchInput.ApplyPointer(mouseState, touches);
+            keyboardState = AndroidTouchInput.ApplyMovement(keyboardState);
             foreach (var text in AndroidTouchInput.DrainText())
                 foreach (var character in text)
                     Interface.Interface.GwenInput.ProcessMessage(
@@ -481,16 +476,16 @@ replace_once(input_cs, 'var mouseState = Mouse.GetState();\n\n            if (mo
 ui = root / "Intersect.Client.Core" / "Interface" / "Interface.cs"
 replace_once(ui, '            Scale = 1f //(GameGraphics.Renderer.GetScreenWidth()/1920f);',
 """            Scale = OperatingSystem.IsAndroid()
-                ? Math.Clamp(Math.Min(Graphics.Renderer.GetScreenWidth() / 1280f,
-                                      Graphics.Renderer.GetScreenHeight() / 720f), 1f, 2f)
+                ? Math.Min(Graphics.Renderer.GetScreenWidth() / 1280f,
+                           Graphics.Renderer.GetScreenHeight() / 720f)
                 : 1f
 """.rstrip())
 replace_once(ui, '        sGameCanvas = new Canvas(Skin, "InGame");',
 """        sGameCanvas = new Canvas(Skin, "InGame")
         {
             Scale = OperatingSystem.IsAndroid()
-                ? Math.Clamp(Math.Min(Graphics.Renderer.GetScreenWidth() / 1280f,
-                                      Graphics.Renderer.GetScreenHeight() / 720f), 1f, 2f)
+                ? Math.Min(Graphics.Renderer.GetScreenWidth() / 1280f,
+                           Graphics.Renderer.GetScreenHeight() / 720f)
                 : 1f
         };""")
 
@@ -571,6 +566,49 @@ internal sealed class AndroidLocalFontContentManager : ContentManager
 }
 #endif
 """)
+
+# Keep Linux file names intact and exclude unreadable fonts from Android lookup.
+mono_content = root / "Intersect.Client.Core" / "MonoGame" / "File Management" / "MonoContentManager.cs"
+replace_once(mono_content,
+    '''            var filename = items[i].Replace(dir, "").TrimStart(Path.DirectorySeparatorChar).ToLower();
+            var font = Core.Graphics.Renderer.LoadFont(Path.Combine(dir, filename));
+            if (mFontDict.IndexOf(font) == -1)''',
+    '''            var path = OperatingSystem.IsAndroid() ? items[i] :
+                Path.Combine(dir, items[i].Replace(dir, "").TrimStart(Path.DirectorySeparatorChar).ToLower());
+            var font = Core.Graphics.Renderer.LoadFont(path);
+            if (OperatingSystem.IsAndroid() && font?.GetFont() == null)
+                continue;
+            if (mFontDict.IndexOf(font) == -1)''')
+
+content = root / "Intersect.Client.Framework" / "File Management" / "GameContentManager.cs"
+replace_once(content,
+    '        return mFontDict.Where(t => t != null)',
+    '''        if (OperatingSystem.IsAndroid())
+        {
+            var available = mFontDict.Where(font => font?.GetFont() != null);
+            return available.Where(font => string.Equals(font.GetName().Trim(), name.Trim(),
+                    StringComparison.OrdinalIgnoreCase))
+                .OrderBy(font => Math.Abs((long)font.GetSize() - size)).FirstOrDefault()
+                ?? available.Where(font => string.Equals(font.GetName(), "sourcesansproblack",
+                    StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(font => Math.Abs((long)font.GetSize() - size)).FirstOrDefault()
+                ?? available.FirstOrDefault();
+        }
+
+        return mFontDict.Where(t => t != null)''')
+
+gwen = root / "Intersect.Client.Framework" / "Gwen" / "Control" / "Base.cs"
+replace_once(gwen, '            if (!cacheHit && saveOutput)',
+    '            if (!OperatingSystem.IsAndroid() && !cacheHit && saveOutput)')
+
+texture = root / "Intersect.Client.Core" / "MonoGame" / "Graphics" / "MonoTexture.cs"
+replace_once(texture, '        catch (Exception exception)\n        {',
+    '''        catch (Exception exception)
+        {
+#if ANDROID
+            Intersect.Client.Core.AndroidBridge.Report(
+                "ANDROID_TEXTURE_FAILED: " + _name + ": " + exception.Message);
+#endif''')
 
 # A touch on the actual chat input must open the native Android keyboard and
 # invoke Intersect's normal send routine. A separate overlay chat button uses

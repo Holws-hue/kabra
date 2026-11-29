@@ -21,7 +21,7 @@ public static class AndroidBridge
     private static Action<string>? _status;
     private static global::Android.Widget.TextView? _overlayStatus;
     private static global::Android.Widget.LinearLayout? _mobileControls;
-    private static global::Android.Widget.Button? _loginControl;
+    private static global::Android.Widget.Button? _controlsToggle;
     private static global::Android.Widget.Button? _chatControl;
     private static bool _mobileControlsDisplayed;
     private static bool _mobileControlsExpanded;
@@ -336,7 +336,7 @@ public static class AndroidBridge
         mobileControls.Visibility = ViewStates.Gone;
         var controlsToggle = new global::Android.Widget.Button(activity)
         {
-            Text = "MANDO", TextSize = 11
+            Text = "MANDO", TextSize = 11, Visibility = ViewStates.Gone
         };
         controlsToggle.SetTextColor(global::Android.Graphics.Color.White);
         controlsToggle.SetBackgroundColor(global::Android.Graphics.Color.Argb(145, 0, 0, 0));
@@ -345,10 +345,12 @@ public static class AndroidBridge
             bool show;
             lock (Sync)
             {
+                if (!_mobileControlsDisplayed) return;
                 _mobileControlsExpanded = !_mobileControlsExpanded;
                 show = _mobileControlsExpanded;
             }
             mobileControls.Visibility = show ? ViewStates.Visible : ViewStates.Gone;
+            if (!show) Intersect.Client.MonoGame.Input.AndroidTouchInput.ReleaseAll();
             Report(show ? "ANDROID_CONTROLS_EXPANDED" : "ANDROID_CONTROLS_COLLAPSED");
         };
         panel.AddView(controlsToggle, new global::Android.Widget.LinearLayout.LayoutParams(
@@ -359,6 +361,7 @@ public static class AndroidBridge
             _game = game; // Retain while Android runs the asynchronous game loop.
             _overlayStatus = status;
             _mobileControls = mobileControls;
+            _controlsToggle = controlsToggle;
             _mobileControlsDisplayed = false;
             ViewAttached = true;
         }
@@ -377,7 +380,7 @@ public static class AndroidBridge
             TextSize = 13
         };
         button.SetTextColor(global::Android.Graphics.Color.White);
-        button.SetBackgroundColor(global::Android.Graphics.Color.Argb(185, 70, 23, 29));
+        button.SetBackground(PadSurface(activity, 13, 195, 59, 31, 43));
         button.Touch += (_, e) =>
         {
             if (e.Event == null) return;
@@ -404,7 +407,7 @@ public static class AndroidBridge
     {
         var button = new global::Android.Widget.Button(activity) { Text = label, TextSize = 13 };
         button.SetTextColor(global::Android.Graphics.Color.White);
-        button.SetBackgroundColor(global::Android.Graphics.Color.Argb(208, 40, 42, 57));
+        button.SetBackground(PadSurface(activity, 13, 205, 30, 52, 67));
         button.Touch += (_, e) =>
         {
             if (e.Event == null) return;
@@ -429,7 +432,7 @@ public static class AndroidBridge
             Gravity = GravityFlags.Center
         };
         pad.SetTextColor(global::Android.Graphics.Color.White);
-        pad.SetBackgroundColor(global::Android.Graphics.Color.Argb(140, 28, 32, 45));
+        pad.SetBackground(PadSurface(activity, 15, 155, 20, 32, 46));
         float lastX = 0, lastY = 0;
         pad.Touch += (_, e) =>
         {
@@ -453,6 +456,67 @@ public static class AndroidBridge
         return pad;
     }
 
+    private static global::Android.Graphics.Drawables.GradientDrawable PadSurface(
+        AndroidGameActivity activity, int radius, int alpha, int red, int green, int blue)
+    {
+        var surface = new global::Android.Graphics.Drawables.GradientDrawable();
+        surface.SetColor(global::Android.Graphics.Color.Argb(alpha, red, green, blue));
+        surface.SetCornerRadius(Dp(activity, radius));
+        surface.SetStroke(Math.Max(1, Dp(activity, 1)), global::Android.Graphics.Color.Argb(190, 191, 157, 104));
+        return surface;
+    }
+
+    private static View CreateJoystick(AndroidGameActivity activity)
+    {
+        var joystick = new global::Android.Widget.FrameLayout(activity)
+        {
+            ContentDescription = "Mover personaje"
+        };
+        joystick.SetBackground(PadSurface(activity, 58, 150, 23, 31, 43));
+
+        var directions = new global::Android.Widget.TextView(activity)
+        {
+            Text = "▲\n◀      ▶\n▼",
+            TextSize = 17,
+            Gravity = GravityFlags.Center
+        };
+        directions.SetTextColor(global::Android.Graphics.Color.Argb(215, 224, 207, 170));
+        joystick.AddView(directions, new global::Android.Widget.FrameLayout.LayoutParams(-1, -1));
+
+        var thumb = new View(activity);
+        thumb.SetBackground(PadSurface(activity, 19, 245, 54, 99, 113));
+        joystick.AddView(thumb, new global::Android.Widget.FrameLayout.LayoutParams(
+            Dp(activity, 38), Dp(activity, 38), GravityFlags.Center));
+
+        var activePointer = -1;
+        joystick.Touch += (_, e) =>
+        {
+            if (e.Event is not { } motion) return;
+            var action = motion.ActionMasked;
+            if (action == MotionEventActions.Down)
+                activePointer = motion.GetPointerId(motion.ActionIndex);
+
+            if (action is MotionEventActions.Up or MotionEventActions.Cancel ||
+                (action == MotionEventActions.PointerUp && motion.GetPointerId(motion.ActionIndex) == activePointer))
+                activePointer = -1;
+
+            var pointerIndex = activePointer < 0 ? -1 : motion.FindPointerIndex(activePointer);
+            var delta = pointerIndex < 0 ? Vector2.Zero : new Vector2(
+                motion.GetX(pointerIndex) - joystick.Width * .5f,
+                motion.GetY(pointerIndex) - joystick.Height * .5f);
+            var travel = Math.Max(1, Dp(activity, 32));
+            if (delta.LengthSquared() > travel * travel) delta = Vector2.Normalize(delta) * travel;
+            thumb.TranslationX = delta.X;
+            thumb.TranslationY = delta.Y;
+            var deadZone = Dp(activity, 9);
+            Intersect.Client.MonoGame.Input.AndroidTouchInput.SetMovement(
+                Math.Abs(delta.X) > deadZone ? Math.Sign(delta.X) : 0,
+                Math.Abs(delta.Y) > deadZone ? Math.Sign(delta.Y) : 0);
+            e.Handled = true;
+        };
+        return joystick;
+    }
+
     private static global::Android.Widget.LinearLayout CreateMobileControls(AndroidGameActivity activity)
     {
         var row = new global::Android.Widget.LinearLayout(activity)
@@ -462,33 +526,8 @@ public static class AndroidBridge
         row.SetGravity(GravityFlags.Bottom);
         row.SetPadding(Dp(activity, 6), 0, Dp(activity, 6), Dp(activity, 6));
 
-        var nav = new global::Android.Widget.LinearLayout(activity)
-        {
-            Orientation = global::Android.Widget.Orientation.Vertical
-        };
-        var top = new global::Android.Widget.LinearLayout(activity)
-        {
-            Orientation = global::Android.Widget.Orientation.Horizontal
-        };
-        top.AddView(new global::Android.Widget.Space(activity),
-            new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 45), Dp(activity, 43)));
-        top.AddView(VirtualButton(activity, "W", Microsoft.Xna.Framework.Input.Keys.W),
-            new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 45), Dp(activity, 43)));
-        nav.AddView(top);
-
-        var bottom = new global::Android.Widget.LinearLayout(activity)
-        {
-            Orientation = global::Android.Widget.Orientation.Horizontal
-        };
-        foreach (var (label, key) in new[] {
-            ("A", Microsoft.Xna.Framework.Input.Keys.A),
-            ("S", Microsoft.Xna.Framework.Input.Keys.S),
-            ("D", Microsoft.Xna.Framework.Input.Keys.D)
-        })
-            bottom.AddView(VirtualButton(activity, label, key),
-                new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 45), Dp(activity, 43)));
-        nav.AddView(bottom);
-        row.AddView(nav);
+        row.AddView(CreateJoystick(activity),
+            new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 116), Dp(activity, 116)));
 
         row.AddView(new global::Android.Widget.Space(activity),
             new global::Android.Widget.LinearLayout.LayoutParams(0, 1, 1f));
@@ -547,24 +586,6 @@ public static class AndroidBridge
         hotbar.AddView(keyboard,
             new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 62), Dp(activity, 42)));
 
-        _loginControl = new global::Android.Widget.Button(activity)
-        {
-            Text = "INICIAR SESION", TextSize = 12
-        };
-        _loginControl.SetTextColor(global::Android.Graphics.Color.White);
-        _loginControl.SetBackgroundColor(global::Android.Graphics.Color.Argb(224, 113, 43, 48));
-        _loginControl.Click += (_, _) => GameInputQueue.Enqueue(() =>
-        {
-            try
-            {
-                Intersect.Client.Interface.Interface.MenuUi?.MainMenu?.SubmitAndroidLogin();
-                Report("ANDROID_LOGIN_BUTTON_TAPPED");
-            }
-            catch (Exception ex) { ReportFatal("ANDROID_LOGIN_BUTTON_FAILED", ex); }
-        });
-        hotbar.AddView(_loginControl,
-            new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 146), Dp(activity, 42)));
-
         _chatControl = new global::Android.Widget.Button(activity)
         {
             Text = "CHAT", TextSize = 13, Visibility = ViewStates.Gone
@@ -600,9 +621,8 @@ public static class AndroidBridge
         if (!inGame) Intersect.Client.MonoGame.Input.AndroidTouchInput.ReleaseAll();
         activity.RunOnUiThread(() =>
         {
-            // Menu needs mouse and keyboard too. Keep overlay accessible before login.
-            panel.Visibility = _mobileControlsExpanded ? ViewStates.Visible : ViewStates.Gone;
-            if (_loginControl != null) _loginControl.Visibility = inGame ? ViewStates.Gone : ViewStates.Visible;
+            panel.Visibility = inGame && _mobileControlsExpanded ? ViewStates.Visible : ViewStates.Gone;
+            if (_controlsToggle != null) _controlsToggle.Visibility = inGame ? ViewStates.Visible : ViewStates.Gone;
             if (_chatControl != null) _chatControl.Visibility = inGame ? ViewStates.Visible : ViewStates.Gone;
         });
         Report(inGame ? "ANDROID_TOUCH_CONTROLS_GAME_MODE" : "ANDROID_TOUCH_CONTROLS_MENU_MODE");
@@ -753,7 +773,7 @@ public static class AndroidBridge
             _status = null;
             _overlayStatus = null;
             _mobileControls = null;
-            _loginControl = null;
+            _controlsToggle = null;
             _chatControl = null;
             _mobileControlsDisplayed = false;
             ViewAttached = false;
