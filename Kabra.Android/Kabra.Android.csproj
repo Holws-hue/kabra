@@ -4,9 +4,9 @@
     <OutputType>Exe</OutputType>
     <!-- Separate test package: Android can install it alongside the
          older app signed with a different ephemeral CI certificate. -->
-    <ApplicationId>com.kabra.online2d.fontfixv51</ApplicationId>
-    <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>0.51.0-fontfix</ApplicationDisplayVersion>
+    <ApplicationId>com.kabra.online2d.layoutv52</ApplicationId>
+    <ApplicationVersion>52</ApplicationVersion>
+    <ApplicationDisplayVersion>0.52.0-layout</ApplicationDisplayVersion>
     <ApplicationTitle>KabraGames</ApplicationTitle>
     <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
     <AndroidSupportedAbis>arm64-v8a</AndroidSupportedAbis>
