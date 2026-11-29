@@ -329,7 +329,7 @@ public static class AndroidBridge
                 global::Android.Views.ViewGroup.LayoutParams.MatchParent,
                 global::Android.Views.ViewGroup.LayoutParams.WrapContent,
                 global::Android.Views.GravityFlags.Bottom));
-        mobileControls.Visibility = ViewStates.Gone;
+        mobileControls.Visibility = ViewStates.Visible;
         activity.SetContentView(frame);
         lock (Sync)
         {
@@ -544,9 +544,10 @@ public static class AndroidBridge
         if (!inGame) Intersect.Client.MonoGame.Input.AndroidTouchInput.ReleaseAll();
         activity.RunOnUiThread(() =>
         {
-            panel.Visibility = inGame ? ViewStates.Visible : ViewStates.Gone;
+            // Menu needs mouse and keyboard too. Keep overlay accessible before login.
+            panel.Visibility = ViewStates.Visible;
         });
-        Report(inGame ? "ANDROID_TOUCH_CONTROLS_GAME_MODE" : "ANDROID_TOUCH_CONTROLS_MENU_MODE");
+        Report(inGame ? "ANDROID_TOUCH_CONTROLS_GAME_MODE" : "ANDROID_TOUCH_CONTROLS_MENU_MODE_VISIBLE");
     }
 
     private static void ShowDiagnostics(AndroidGameActivity activity)
