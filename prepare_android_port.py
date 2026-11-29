@@ -766,9 +766,9 @@ replace_once(login_src,
 #if ANDROID
         _btnLogin.Show();
         _btnLogin.Text = "Iniciar sesión";
-        _btnLogin.TextColorOverride = Intersect.Client.Framework.Gwen.Color.White;
+        _btnLogin.TextColorOverride = global::Intersect.Color.White;
         btnBack.Show();
-        btnBack.TextColorOverride = Intersect.Client.Framework.Gwen.Color.White;
+        btnBack.TextColorOverride = global::Intersect.Color.White;
 #endif""")
 
 entity_ui = root / "Intersect.Client.Core" / "Interface" / "Game" / "EntityPanel" / "EntityBox.cs"
