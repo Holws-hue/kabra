@@ -532,7 +532,7 @@ replace_once(font_src,
             mFont = contentManager.Load<SpriteFont>(resolvedFileName);
 #endif""")
 replace_once(font_src,
-    '        catch (Exception ex)\\n        {\\n            ApplicationContext.Context.Value?.Logger.LogTrace(',
+    '        catch (Exception ex)\n        {\n            ApplicationContext.Context.Value?.Logger.LogTrace(',
 """        catch (Exception ex)
         {
 #if ANDROID
@@ -576,7 +576,7 @@ internal sealed class AndroidLocalFontContentManager : ContentManager
 # invoke Intersect's normal send routine. A separate overlay chat button uses
 # the same routine and respects existing server chat rate limits.
 chat_src = root / "Intersect.Client.Core" / "Interface" / "Game" / "Chat" / "Chatbox.cs"
-replace_once(chat_src, '    public void SetChatboxText(string msg)\\n    {',
+replace_once(chat_src, '    public void SetChatboxText(string msg)\n    {',
 """#if ANDROID
     public void SubmitAndroidChat(string text)
     {
@@ -589,7 +589,7 @@ replace_once(chat_src, '    public void SetChatboxText(string msg)\\n    {',
     public void SetChatboxText(string msg)
     {""")
 replace_once(chat_src,
-    '    void ChatboxInput_Clicked(Base sender, ClickedEventArgs arguments)\\n    {',
+    '    void ChatboxInput_Clicked(Base sender, ClickedEventArgs arguments)\n    {',
 """    void ChatboxInput_Clicked(Base sender, ClickedEventArgs arguments)
     {
 #if ANDROID
@@ -601,7 +601,7 @@ replace_once(chat_src,
         return;
 #endif""")
 game_ui = root / "Intersect.Client.Core" / "Interface" / "Game" / "GameInterface.cs"
-replace_once(game_ui,'    //Chatbox\\n    public void SetChatboxText(string msg)',
+replace_once(game_ui,'    //Chatbox\n    public void SetChatboxText(string msg)',
 """#if ANDROID
     public void SubmitAndroidChat(string text) => mChatBox?.SubmitAndroidChat(text);
 #endif
@@ -611,7 +611,7 @@ replace_once(game_ui,'    //Chatbox\\n    public void SetChatboxText(string msg)
 # Native emergency login button: calls the actual LoginWindow.TryLogin()
 # through the game input queue, not via simulated touch coordinates.
 login_src = root / "Intersect.Client.Core" / "Interface" / "Menu" / "LoginWindow.cs"
-replace_once(login_src,'    private void TryLogin()\\n    {',
+replace_once(login_src,'    private void TryLogin()\n    {',
 """#if ANDROID
     public void SubmitAndroidLogin() => TryLogin();
 #endif
