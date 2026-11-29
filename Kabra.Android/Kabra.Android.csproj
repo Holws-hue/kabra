@@ -2,11 +2,11 @@
   <PropertyGroup>
     <TargetFramework>net8.0-android</TargetFramework>
     <OutputType>Exe</OutputType>
-    <!-- Separate LAN test package: Android can install it alongside the
+    <!-- Separate test package: Android can install it alongside the
          older app signed with a different ephemeral CI certificate. -->
-    <ApplicationId>com.kabra.online2d.mobilev49</ApplicationId>
+    <ApplicationId>com.kabra.online2d.newclientv50</ApplicationId>
     <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>0.49.0-mobile</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>0.50.0-newclient</ApplicationDisplayVersion>
     <ApplicationTitle>KabraGames</ApplicationTitle>
     <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
     <AndroidSupportedAbis>arm64-v8a</AndroidSupportedAbis>
