@@ -14,7 +14,7 @@ namespace Kabra.Android;
 /// Server selection screen supporting LAN IPv4 and public DNS endpoints.
 /// Assets are extracted asynchronously so users see progress instead of a frozen button.
 /// </summary>
-[Activity(Label = "Kabra 2D V48 DDNS", MainLauncher = true,
+[Activity(Label = "KabraGames", MainLauncher = true,
     ScreenOrientation = ScreenOrientation.Landscape,
     ConfigurationChanges = ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden |
                            ConfigChanges.Orientation | ConfigChanges.ScreenSize)]
@@ -57,9 +57,7 @@ public sealed class MainActivity : AndroidGameActivity
             Intersect.Client.Core.AndroidBridge.ReportFatal("TASK_UNOBSERVED", args.Exception);
 
         // Full-screen landscape intro; connect automatically to the fixed realm.
-        Window?.DecorView?.SetSystemUiVisibility(
-            (StatusBarVisibility)(SystemUiFlags.Fullscreen |
-                SystemUiFlags.HideNavigation | SystemUiFlags.ImmersiveSticky));
+        Window?.SetFlags(WindowManagerFlags.Fullscreen, WindowManagerFlags.Fullscreen);
         ShowLanSetup();
         _ = StartLanClientAsync();
     }
