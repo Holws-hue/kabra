@@ -636,4 +636,23 @@ for name, dest in [
     ("AndroidGlobalAliases.cs", root / "Intersect.Client.Core" / "Core" / "AndroidGlobalAliases.cs"),
 ]:
     dest.write_bytes((base / name).read_bytes())
+# The Windows layout hides the stock button because the Windows executable
+# supplies its own login control. Restore this entry point in Android.
+menu = root / "Intersect.Client.Core" / "Interface" / "Menu" / "MainMenuWindow.Designer.cs"
+replace_once(menu,
+    "        LoadJsonUi(GameContentManager.UI.Menu, Graphics.Renderer.GetResolutionString());",
+    """        LoadJsonUi(GameContentManager.UI.Menu, Graphics.Renderer.GetResolutionString());
+#if ANDROID
+        if (!ClientContext.IsSinglePlayer)
+        {
+            _buttonLogin.Show();
+            _buttonLogin.Text = "Entrar";
+            _buttonLogin.TextColorOverride = Color.White;
+            _buttonLogin.SetImage("kabra_lateral.png", Button.ControlState.Normal);
+            _buttonLogin.SetImage("kabra_lateral_hover.png", Button.ControlState.Hovered);
+            _buttonLogin.SetImage("kabra_lateral_down.png", Button.ControlState.Clicked);
+            _buttonLogin.SetImage("kabra_lateral_off.png", Button.ControlState.Disabled);
+        }
+#endif""")
+
 print("ANDROID_SOURCE_PATCH_APPLIED", root)

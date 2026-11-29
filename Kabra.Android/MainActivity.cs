@@ -21,7 +21,7 @@ namespace Kabra.Android;
 public sealed class MainActivity : AndroidGameActivity
 {
     private const string PrefsFile = "kabra_lan";
-    private const string AssetMarker = ".kabra-assets-ready-v52-layout";
+    private const string AssetMarker = ".kabra-assets-ready-v54-recovery";
     private const string FixedHost = "523.ddns.net";
     private const ushort FixedPort = 55400;
     private global::Android.Widget.EditText? _host;
@@ -59,7 +59,8 @@ public sealed class MainActivity : AndroidGameActivity
         // Full-screen landscape intro; connect automatically to the fixed realm.
         Window?.SetFlags(WindowManagerFlags.Fullscreen, WindowManagerFlags.Fullscreen);
         ShowLanSetup();
-        _ = StartLanClientAsync();
+        if (Intersect.Client.Core.AndroidBridge.PreviousSessionInterrupted)
+            ShowStatus("El arranque anterior se interrumpió. Podés copiar el registro antes de reintentar.", true);
     }
 
     private int Dp(float amount) =>
@@ -174,6 +175,9 @@ public sealed class MainActivity : AndroidGameActivity
             dialog.Show();
         };
         root.AddView(logs);
+        _launch = StyledButton("ABRIR JUEGO", primary: true);
+        _launch.Click += async (_, _) => await StartLanClientAsync();
+        root.AddView(_launch);
         SetContentView(root);
     }
 
@@ -223,7 +227,7 @@ public sealed class MainActivity : AndroidGameActivity
         {
             Directory.CreateDirectory(root);
             Intersect.Client.Core.AndroidBridge.BeginDiagnostics(root);
-            Intersect.Client.Core.AndroidBridge.Report("KABRA_ANDROID_V52_UI_LAYOUT_FIX");
+            Intersect.Client.Core.AndroidBridge.Report("KABRA_ANDROID_V54_RECOVERY");
             Intersect.Client.Core.AndroidBridge.Report("KABRAGAMES_ANDROID_FIXED_DDNS_55400");
             Intersect.Client.Core.AndroidBridge.Report("ANDROID_DEVICE_INFO: " +
                 global::Android.OS.Build.Manufacturer + " " +
