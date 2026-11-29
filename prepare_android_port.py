@@ -412,6 +412,14 @@ replace_once(renderer, '                currentDisplayBounds.y + (currentDisplay
         mOldDisplayMode""")
 # On narrow/rotated Android surfaces the desktop 800x600 minimum can produce
 # an empty resolution list, then the original renderer indexes [0].
+replace_once(renderer, '    public Resolution[] GetAllowedResolutions()\n    {\n        var allowedResolutions =', 
+"""    public Resolution[] GetAllowedResolutions()
+    {
+#if ANDROID
+        // Mobile logical resolution keeps 600-high desktop GUI visible and legible.
+        return new[] { new Resolution(1024, 600) };
+#endif
+        var allowedResolutions =""")
 replace_once(renderer, '            _validVideoModes.Add(resolution.ToString());\n        }\n\n        return _validVideoModes;',
 """            _validVideoModes.Add(resolution.ToString());
         }
@@ -451,6 +459,13 @@ replace_once(input_cs, 'var mouseState = Mouse.GetState();\n\n            if (mo
             keyboardState = AndroidTouchInput.ApplyMovement(
                 keyboardState, touches, viewport.Width, viewport.Height,
                 Globals.GameState == GameStates.InGame);
+            foreach (var text in AndroidTouchInput.DrainText())
+                foreach (var character in text)
+                    Interface.Interface.GwenInput.ProcessMessage(
+                        new GwenInputMessage(
+                            IntersectInput.InputEvent.TextEntered, GetMousePosition(),
+                            (int)MouseButtons.None, Keys.Alt,
+                            false, false, false, character.ToString()));
 #endif
 
             if (mouseState.X""")

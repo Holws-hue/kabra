@@ -297,35 +297,29 @@ public static class AndroidBridge
             global::Android.Views.ViewGroup.LayoutParams.MatchParent,
             global::Android.Views.ViewGroup.LayoutParams.MatchParent));
 
+        // Small log control: the former diagnostic panel obscured the desktop menu.
         var panel = new global::Android.Widget.LinearLayout(activity)
         {
             Orientation = global::Android.Widget.Orientation.Vertical
         };
-        panel.SetBackgroundColor(global::Android.Graphics.Color.Argb(205, 17, 20, 28));
-        panel.SetPadding(10, 6, 10, 4);
         var status = new global::Android.Widget.TextView(activity)
         {
-            Text = "KABRA: vista Android creada",
-            TextSize = 11
+            Text = "",
+            Visibility = ViewStates.Gone
         };
-        status.SetTextColor(global::Android.Graphics.Color.White);
-        status.SetMaxLines(2);
-        panel.AddView(status);
-
         var diagnostics = new global::Android.Widget.Button(activity)
         {
-            Text = "VER / COPIAR REGISTRO",
+            Text = "LOG",
             TextSize = 11
         };
+        diagnostics.SetTextColor(global::Android.Graphics.Color.White);
+        diagnostics.SetBackgroundColor(global::Android.Graphics.Color.Argb(145, 0, 0, 0));
         diagnostics.Click += (_, _) => ShowDiagnostics(activity);
-        panel.AddView(diagnostics);
-
-        var density = activity.Resources?.DisplayMetrics?.Density ?? 1f;
-        var widthPx = (int)(265 * density);
-        var layout = new global::Android.Widget.FrameLayout.LayoutParams(
-            widthPx, global::Android.Views.ViewGroup.LayoutParams.WrapContent,
-            global::Android.Views.GravityFlags.Top | global::Android.Views.GravityFlags.Right);
-        frame.AddView(panel, layout);
+        panel.AddView(diagnostics, new global::Android.Widget.LinearLayout.LayoutParams(
+            Dp(activity, 54), Dp(activity, 40)));
+        frame.AddView(panel, new global::Android.Widget.FrameLayout.LayoutParams(
+            Dp(activity, 54), Dp(activity, 40),
+            global::Android.Views.GravityFlags.Top | global::Android.Views.GravityFlags.Right));
 
         // Compact landscape HUD. It is only shown after the real Intersect
         // game enters GameStates.InGame, never over the login or selection UI.
@@ -357,7 +351,7 @@ public static class AndroidBridge
         var button = new global::Android.Widget.Button(activity)
         {
             Text = label,
-            TextSize = 11
+            TextSize = 13
         };
         button.SetTextColor(global::Android.Graphics.Color.White);
         button.SetBackgroundColor(global::Android.Graphics.Color.Argb(185, 70, 23, 29));
@@ -381,6 +375,61 @@ public static class AndroidBridge
         return button;
     }
 
+
+    private static global::Android.Widget.Button MouseButton(
+        AndroidGameActivity activity, string label, bool right)
+    {
+        var button = new global::Android.Widget.Button(activity) { Text = label, TextSize = 13 };
+        button.SetTextColor(global::Android.Graphics.Color.White);
+        button.SetBackgroundColor(global::Android.Graphics.Color.Argb(208, 40, 42, 57));
+        button.Touch += (_, e) =>
+        {
+            if (e.Event == null) return;
+            if (e.Event.ActionMasked == MotionEventActions.Down ||
+                e.Event.ActionMasked == MotionEventActions.PointerDown)
+                Intersect.Client.MonoGame.Input.AndroidTouchInput.SetMouseButton(right, true);
+            if (e.Event.ActionMasked == MotionEventActions.Up ||
+                e.Event.ActionMasked == MotionEventActions.PointerUp ||
+                e.Event.ActionMasked == MotionEventActions.Cancel)
+                Intersect.Client.MonoGame.Input.AndroidTouchInput.SetMouseButton(right, false);
+            e.Handled = true;
+        };
+        return button;
+    }
+
+    private static global::Android.Widget.TextView MousePad(AndroidGameActivity activity)
+    {
+        var pad = new global::Android.Widget.TextView(activity)
+        {
+            Text = "MOUSE  •  DESLIZAR",
+            TextSize = 12,
+            Gravity = GravityFlags.Center
+        };
+        pad.SetTextColor(global::Android.Graphics.Color.White);
+        pad.SetBackgroundColor(global::Android.Graphics.Color.Argb(140, 28, 32, 45));
+        float lastX = 0, lastY = 0;
+        pad.Touch += (_, e) =>
+        {
+            if (e.Event == null) return;
+            switch (e.Event.ActionMasked)
+            {
+                case MotionEventActions.Down:
+                case MotionEventActions.PointerDown:
+                    lastX = e.Event.GetX(); lastY = e.Event.GetY();
+                    break;
+                case MotionEventActions.Move:
+                    var x = e.Event.GetX(); var y = e.Event.GetY();
+                    var display = activity.Resources?.DisplayMetrics;
+                    Intersect.Client.MonoGame.Input.AndroidTouchInput.MoveVirtualPointer(
+                        x-lastX, y-lastY, display?.WidthPixels ?? 1280, display?.HeightPixels ?? 720);
+                    lastX = x; lastY = y;
+                    break;
+            }
+            e.Handled = true;
+        };
+        return pad;
+    }
+
     private static global::Android.Widget.LinearLayout CreateMobileControls(AndroidGameActivity activity)
     {
         var row = new global::Android.Widget.LinearLayout(activity)
@@ -388,7 +437,7 @@ public static class AndroidBridge
             Orientation = global::Android.Widget.Orientation.Horizontal
         };
         row.SetGravity(GravityFlags.Bottom);
-        row.SetPadding(Dp(activity, 14), 0, Dp(activity, 14), Dp(activity, 10));
+        row.SetPadding(Dp(activity, 6), 0, Dp(activity, 6), Dp(activity, 6));
 
         var nav = new global::Android.Widget.LinearLayout(activity)
         {
@@ -398,11 +447,10 @@ public static class AndroidBridge
         {
             Orientation = global::Android.Widget.Orientation.Horizontal
         };
-        var leftSpace = new global::Android.Widget.TextView(activity);
-        top.AddView(leftSpace, new global::Android.Widget.LinearLayout.LayoutParams(
-            Dp(activity, 48), Dp(activity, 43)));
-        top.AddView(VirtualButton(activity, "▲", Microsoft.Xna.Framework.Input.Keys.Up),
-            new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 48), Dp(activity, 43)));
+        top.AddView(new global::Android.Widget.Space(activity),
+            new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 45), Dp(activity, 43)));
+        top.AddView(VirtualButton(activity, "W", Microsoft.Xna.Framework.Input.Keys.W),
+            new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 45), Dp(activity, 43)));
         nav.AddView(top);
 
         var bottom = new global::Android.Widget.LinearLayout(activity)
@@ -410,40 +458,51 @@ public static class AndroidBridge
             Orientation = global::Android.Widget.Orientation.Horizontal
         };
         foreach (var (label, key) in new[] {
-            ("◀", Microsoft.Xna.Framework.Input.Keys.Left),
-            ("▼", Microsoft.Xna.Framework.Input.Keys.Down),
-            ("▶", Microsoft.Xna.Framework.Input.Keys.Right)
+            ("A", Microsoft.Xna.Framework.Input.Keys.A),
+            ("S", Microsoft.Xna.Framework.Input.Keys.S),
+            ("D", Microsoft.Xna.Framework.Input.Keys.D)
         })
-        {
             bottom.AddView(VirtualButton(activity, label, key),
-                new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 48), Dp(activity, 43)));
-        }
+                new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 45), Dp(activity, 43)));
         nav.AddView(bottom);
         row.AddView(nav);
 
-        var spacer = new global::Android.Widget.Space(activity);
-        row.AddView(spacer, new global::Android.Widget.LinearLayout.LayoutParams(0, 1, 1f));
+        row.AddView(new global::Android.Widget.Space(activity),
+            new global::Android.Widget.LinearLayout.LayoutParams(0, 1, 1f));
 
-        var buttons = new global::Android.Widget.LinearLayout(activity)
+        var actions = new global::Android.Widget.LinearLayout(activity)
         {
             Orientation = global::Android.Widget.Orientation.Vertical
         };
-        var first = new global::Android.Widget.LinearLayout(activity)
+        actions.SetGravity(GravityFlags.Right);
+        actions.AddView(MousePad(activity),
+            new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 254), Dp(activity, 48)));
+
+        var mouseButtons = new global::Android.Widget.LinearLayout(activity)
+        {
+            Orientation = global::Android.Widget.Orientation.Horizontal
+        };
+        mouseButtons.AddView(MouseButton(activity, "CLICK 1", false),
+            new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 127), Dp(activity, 42)));
+        mouseButtons.AddView(MouseButton(activity, "CLICK 2", true),
+            new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 127), Dp(activity, 42)));
+        actions.AddView(mouseButtons);
+
+        var shortcuts = new global::Android.Widget.LinearLayout(activity)
         {
             Orientation = global::Android.Widget.Orientation.Horizontal
         };
         foreach (var (label, key) in new[] {
-            ("ATK", Microsoft.Xna.Framework.Input.Keys.Space),
-            ("ACC", Microsoft.Xna.Framework.Input.Keys.E),
+            ("ATQ", Microsoft.Xna.Framework.Input.Keys.Space),
+            ("USAR", Microsoft.Xna.Framework.Input.Keys.E),
             ("BOL", Microsoft.Xna.Framework.Input.Keys.I),
             ("MAP", Microsoft.Xna.Framework.Input.Keys.M)
         })
-        {
-            first.AddView(VirtualButton(activity, label, key),
-                new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 49), Dp(activity, 43)));
-        }
-        buttons.AddView(first);
-        var second = new global::Android.Widget.LinearLayout(activity)
+            shortcuts.AddView(VirtualButton(activity, label, key),
+                new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 63), Dp(activity, 42)));
+        actions.AddView(shortcuts);
+
+        var hotbar = new global::Android.Widget.LinearLayout(activity)
         {
             Orientation = global::Android.Widget.Orientation.Horizontal
         };
@@ -453,12 +512,19 @@ public static class AndroidBridge
             ("3", Microsoft.Xna.Framework.Input.Keys.D3),
             ("4", Microsoft.Xna.Framework.Input.Keys.D4)
         })
-        {
-            second.AddView(VirtualButton(activity, label, key),
-                new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 49), Dp(activity, 43)));
-        }
-        buttons.AddView(second);
-        row.AddView(buttons);
+            hotbar.AddView(VirtualButton(activity, label, key),
+                new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 48), Dp(activity, 42)));
+
+        var keyboard = new global::Android.Widget.Button(activity) { Text = "ABC", TextSize = 13 };
+        keyboard.SetTextColor(global::Android.Graphics.Color.White);
+        keyboard.SetBackgroundColor(global::Android.Graphics.Color.Argb(205, 40, 42, 57));
+        keyboard.Click += (_, _) => OpenNativeKeyboard(
+            "Teclado KabraGames", "", false, 255,
+            value => Intersect.Client.MonoGame.Input.AndroidTouchInput.QueueText(value ?? ""));
+        hotbar.AddView(keyboard,
+            new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 62), Dp(activity, 42)));
+        actions.AddView(hotbar);
+        row.AddView(actions);
         return row;
     }
 
