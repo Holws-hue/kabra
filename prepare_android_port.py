@@ -410,25 +410,31 @@ replace_once(renderer, '                currentDisplayBounds.y + (currentDisplay
 #endif
 
         mOldDisplayMode""")
-# On narrow/rotated Android surfaces the desktop 800x600 minimum can produce
-# an empty resolution list, then the original renderer indexes [0].
-replace_once(renderer, '    public Resolution[] GetAllowedResolutions()\n    {\n        var allowedResolutions =', 
+# Android must use actual landscape framebuffer pixels. The previous fixed
+# 1024x600 mode rendered into only part of a 2460x1080 phone surface.
+replace_once(renderer, '    public Resolution[] GetAllowedResolutions()\n    {\n        var allowedResolutions =',
 """    public Resolution[] GetAllowedResolutions()
     {
 #if ANDROID
-        // Mobile logical resolution keeps 600-high desktop GUI visible and legible.
-        return new[] { new Resolution(1024, 600) };
+        var metrics = Android.App.Application.Context.Resources?.DisplayMetrics;
+        var deviceW = metrics?.WidthPixels ?? 1280;
+        var deviceH = metrics?.HeightPixels ?? 720;
+        var nativeW = Math.Max(800, Math.Max(deviceW, deviceH));
+        var nativeH = Math.Max(480, Math.Min(deviceW, deviceH));
+        Intersect.Client.Core.AndroidBridge.Report("ANDROID_NATIVE_FRAMEBUFFER_" + nativeW + "x" + nativeH);
+        return new[] { new Resolution(nativeW, nativeH) };
 #endif
         var allowedResolutions =""")
-replace_once(renderer, '            _validVideoModes.Add(resolution.ToString());\n        }\n\n        return _validVideoModes;',
-"""            _validVideoModes.Add(resolution.ToString());
-        }
-
-#if ANDROID
-        if (_validVideoModes.Count == 0)
-            _validVideoModes.Add("800x480");
+replace_once(renderer, '        _validVideoModes = new List<string>();\n\n        var allowedResolutions = GetAllowedResolutions();',
+"""#if ANDROID
+        // Android display-mode listings can be portrait even in a landscape Activity.
+        // Use our measured mobile framebuffer and do not apply desktop mode filters.
+        _validVideoModes = new List<string> { GetAllowedResolutions()[0].ToString() };
+        return _validVideoModes;
 #endif
-        return _validVideoModes;""")
+        _validVideoModes = new List<string>();
+
+        var allowedResolutions = GetAllowedResolutions();""")
 input_cs = root / "Intersect.Client.Core" / "MonoGame" / "Input" / "MonoInput.cs"
 # Intersect login and registration invoke the inputHandler overload; desktop
 # Steam Deck keyboard is not available on Android.
@@ -469,6 +475,43 @@ replace_once(input_cs, 'var mouseState = Mouse.GetState();\n\n            if (mo
 #endif
 
             if (mouseState.X""")
+# GWEN is designed in desktop logical pixels. Scale its root canvases on
+# Android rather than simply enlarging JSON fonts: rendering and hit testing
+# must use the same transform.
+ui = root / "Intersect.Client.Core" / "Interface" / "Interface.cs"
+replace_once(ui, '            Scale = 1f //(GameGraphics.Renderer.GetScreenWidth()/1920f);',
+"""            Scale = OperatingSystem.IsAndroid()
+                ? Math.Clamp(Math.Min(Graphics.Renderer.GetScreenWidth() / 1150f,
+                                      Graphics.Renderer.GetScreenHeight() / 600f), 1f, 2.3f)
+                : 1f
+""".rstrip())
+replace_once(ui, '        sGameCanvas = new Canvas(Skin, "InGame");',
+"""        sGameCanvas = new Canvas(Skin, "InGame")
+        {
+            Scale = OperatingSystem.IsAndroid()
+                ? Math.Clamp(Math.Min(Graphics.Renderer.GetScreenWidth() / 1560f,
+                                      Graphics.Renderer.GetScreenHeight() / 720f), 1f, 1.8f)
+                : 1f
+        };""")
+
+# Intersect's background diagnostic Ping task can crash an Android process when
+# DNS/ICMP is unavailable, even before the player is connected.
+network = root / "Intersect.Network" / "ClientNetwork.cs"
+replace_once(network,
+    '            var reply = new Ping().Send(Configuration.Host, 5000, [], new PingOptions(64, true));\n\n            // Return the roundtrip time in milliseconds (ms) as an integer value (no decimals).\n            return reply?.Status == IPStatus.Success ? (int)reply.RoundtripTime : 999999;',
+"""            if (OperatingSystem.IsAndroid() && (!IsConnected || string.IsNullOrWhiteSpace(Configuration.Host)))
+                return 999999;
+            try
+            {
+                var reply = new Ping().Send(Configuration.Host, 1000, [], new PingOptions(64, true));
+                return reply?.Status == IPStatus.Success ? (int)reply.RoundtripTime : 999999;
+            }
+            catch (Exception) when (OperatingSystem.IsAndroid())
+            {
+                // ICMP permission and DNS failures are not fatal to LiteNetLib UDP.
+                return 999999;
+            }""")
+
 # Android.Resource shadows the entity type in PacketHandler; force Intersect's full name.
 packet_handler = root / "Intersect.Client.Core" / "Networking" / "PacketHandler.cs"
 replace_once(packet_handler, 'var entity = new Resource(packet.EntityId, packet);',
