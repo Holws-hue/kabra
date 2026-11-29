@@ -380,7 +380,7 @@ public static class AndroidBridge
             TextSize = 13
         };
         button.SetTextColor(global::Android.Graphics.Color.White);
-        button.SetBackground(PadSurface(activity, 13, 195, 59, 31, 43));
+        button.Background = PadSurface(activity, 13, 195, 59, 31, 43);
         button.Touch += (_, e) =>
         {
             if (e.Event == null) return;
@@ -407,7 +407,7 @@ public static class AndroidBridge
     {
         var button = new global::Android.Widget.Button(activity) { Text = label, TextSize = 13 };
         button.SetTextColor(global::Android.Graphics.Color.White);
-        button.SetBackground(PadSurface(activity, 13, 205, 30, 52, 67));
+        button.Background = PadSurface(activity, 13, 205, 30, 52, 67);
         button.Touch += (_, e) =>
         {
             if (e.Event == null) return;
@@ -432,7 +432,7 @@ public static class AndroidBridge
             Gravity = GravityFlags.Center
         };
         pad.SetTextColor(global::Android.Graphics.Color.White);
-        pad.SetBackground(PadSurface(activity, 15, 155, 20, 32, 46));
+        pad.Background = PadSurface(activity, 15, 155, 20, 32, 46);
         float lastX = 0, lastY = 0;
         pad.Touch += (_, e) =>
         {
@@ -472,7 +472,7 @@ public static class AndroidBridge
         {
             ContentDescription = "Mover personaje"
         };
-        joystick.SetBackground(PadSurface(activity, 58, 150, 23, 31, 43));
+        joystick.Background = PadSurface(activity, 58, 150, 23, 31, 43);
 
         var directions = new global::Android.Widget.TextView(activity)
         {
@@ -484,7 +484,7 @@ public static class AndroidBridge
         joystick.AddView(directions, new global::Android.Widget.FrameLayout.LayoutParams(-1, -1));
 
         var thumb = new View(activity);
-        thumb.SetBackground(PadSurface(activity, 19, 245, 54, 99, 113));
+        thumb.Background = PadSurface(activity, 19, 245, 54, 99, 113);
         joystick.AddView(thumb, new global::Android.Widget.FrameLayout.LayoutParams(
             Dp(activity, 38), Dp(activity, 38), GravityFlags.Center));
 
