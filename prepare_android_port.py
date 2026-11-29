@@ -674,4 +674,119 @@ for name, dest in [
     ("AndroidGlobalAliases.cs", root / "Intersect.Client.Core" / "Core" / "AndroidGlobalAliases.cs"),
 ]:
     dest.write_bytes((base / name).read_bytes())
+
+# Windows Kabra creates its home and news controls in code. The online layout
+# hides the stock Login button because that custom Windows screen provides access.
+menu_designer = root / "Intersect.Client.Core" / "Interface" / "Menu" / "MainMenuWindow.Designer.cs"
+replace_once(menu_designer,
+    "        LoadJsonUi(GameContentManager.UI.Menu, Graphics.Renderer.GetResolutionString());\n    }",
+    """        LoadJsonUi(GameContentManager.UI.Menu, Graphics.Renderer.GetResolutionString());
+#if ANDROID
+        if (!ClientContext.IsSinglePlayer &&
+            GameContentManager.Current?.GetTexture(TextureType.Gui, "kabra_menu8_crest.png") != null)
+            BuildKabraAndroidMenu();
+#endif
+    }
+
+#if ANDROID
+    private void BuildKabraAndroidMenu()
+    {
+        const int width = 960;
+        const int height = 370;
+        LoadJson(new Newtonsoft.Json.Linq.JObject
+        {
+            ["Alignments"] = "Center",
+            ["AlignmentTransform"] = "0,0",
+            ["AlignmentEdgeDistances"] = "0,0,0,0"
+        });
+        SetSize(width, height);
+        ProcessAlignments();
+
+        var home = AddKabraMenuImage("KabraAndroidHome", "kabra_menu7_login.png", 0, 0, 356, height);
+        home.SendToBack();
+        var news = AddKabraMenuImage("KabraAndroidNews", "kabra_menu7_news.png", 368, 0, 592, height);
+        news.SendToBack();
+        AddKabraMenuImage("KabraAndroidCrest", "kabra_menu8_crest.png", 140, 28, 76, 76);
+        AddKabraMenuTitle("KabraAndroidTitle", "Kabra Online", 22, 111, 310, 40, 26);
+        AddKabraMenuTitle("KabraAndroidNewsTitle", "Noticias", 388, 18, 550, 32, 24);
+        AddKabraMenuImage("KabraAndroidWorld", "kabra_menu8_news_world.png", 388, 64, 552, 85);
+        AddKabraMenuImage("KabraAndroidChronicle", "kabra_menu8_news_chronicle.png", 388, 159, 552, 85);
+        AddKabraMenuImage("KabraAndroidCommunity", "kabra_menu8_news_community.png", 388, 254, 552, 85);
+
+        _buttonLogin.Show();
+        _buttonLogin.Text = "Iniciar sesión";
+        var buttons = new[] { _buttonLogin, _buttonRegister, _buttonSettings, _buttonExit };
+        for (var index = 0; index < buttons.Length; index++)
+        {
+            var button = buttons[index];
+            button.SetBounds(29, 150 + index * 48, 298, 43);
+            button.FontName = "sourcesansproblack";
+            button.FontSize = 18;
+            button.TextColorOverride = Color.White;
+            button.SetImage("kabra_lateral.png", Button.ControlState.Normal);
+            button.SetImage("kabra_lateral_hover.png", Button.ControlState.Hovered);
+            button.SetImage("kabra_lateral_down.png", Button.ControlState.Clicked);
+            button.SetImage("kabra_lateral_off.png", Button.ControlState.Disabled);
+            button.BringToFront();
+        }
+        AndroidBridge.Report("ANDROID_KABRA_MENU_CONTROLS_CREATED");
+    }
+
+    private ImagePanel AddKabraMenuImage(string name, string file, int x, int y, int width, int height)
+    {
+        var panel = new ImagePanel(this, name)
+        {
+            MouseInputEnabled = false,
+            ShouldDrawBackground = true,
+            Texture = GameContentManager.Current.GetTexture(TextureType.Gui, file)
+        };
+        panel.SetBounds(x, y, width, height);
+        return panel;
+    }
+
+    private void AddKabraMenuTitle(string name, string text, int x, int y, int width, int height, int fontSize)
+    {
+        var label = new Label(this, name)
+        {
+            MouseInputEnabled = false,
+            AutoSizeToContents = false,
+            Text = text,
+            FontName = "sourcesansproblack",
+            FontSize = fontSize,
+            TextColorOverride = Color.White
+        };
+        label.SetBounds(x, y, width, height);
+    }
+#endif""")
+
+replace_once(login_src,
+    "        LoadCredentials();\n        LoadJsonUi(GameContentManager.UI.Menu, Graphics.Renderer?.GetResolutionString());",
+    """        LoadCredentials();
+        LoadJsonUi(GameContentManager.UI.Menu, Graphics.Renderer?.GetResolutionString());
+#if ANDROID
+        _btnLogin.Show();
+        _btnLogin.Text = "Iniciar sesión";
+        _btnLogin.TextColorOverride = Intersect.Client.Framework.Gwen.Color.White;
+        btnBack.Show();
+        btnBack.TextColorOverride = Intersect.Client.Framework.Gwen.Color.White;
+#endif""")
+
+entity_ui = root / "Intersect.Client.Core" / "Interface" / "Game" / "EntityPanel" / "EntityBox.cs"
+replace_once(entity_ui,
+    "        EntityWindow.LoadJsonUi(GameContentManager.UI.InGame, Graphics.Renderer.GetResolutionString());",
+    """        EntityWindow.LoadJsonUi(GameContentManager.UI.InGame, Graphics.Renderer.GetResolutionString());
+#if ANDROID
+        if (_isPlayerBox)
+        {
+            EntityWindow.LoadJson(new Newtonsoft.Json.Linq.JObject
+            {
+                ["Alignments"] = "Left,Top",
+                ["AlignmentTransform"] = "12,12",
+                ["AlignmentEdgeDistances"] = "0,0,0,0"
+            }, true);
+            EntityWindow.ProcessAlignments();
+            EntityWindow.ShouldCacheToTexture = false;
+        }
+#endif""")
+
 print("ANDROID_SOURCE_PATCH_APPLIED", root)

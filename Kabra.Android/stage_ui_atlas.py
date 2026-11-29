@@ -26,6 +26,21 @@ def pack(path, cipher, data):
 
 
 def main(resources, engine):
+    loose = next((path for path in (resources / "gui").glob("*")
+                  if path.name.lower() == "entitybox2.png"), None)
+    if loose is not None:
+        with Image.open(loose) as image:
+            original_size = image.size
+            if max(original_size) > 4096:
+                image.thumbnail((4096, 4096), Image.Resampling.LANCZOS)
+                resized = image.copy()
+            else:
+                resized = None
+        if resized is not None:
+            resized.save(loose, format="PNG")
+            print(f"Android HUD {loose.name}: {original_size} -> {resized.size}")
+        return
+
     codec = engine / "Intersect (Core)/Compression/GzipCompression.cs"
     key = re.search(r'cryptoKey = "([^"]+)"', codec.read_text(encoding="utf-8-sig"))[1].encode("ascii")
     cipher = Cipher(algorithms.AES(key[:16]), modes.CBC(key[::-1][:16]))
