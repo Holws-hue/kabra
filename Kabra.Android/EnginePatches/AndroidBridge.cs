@@ -24,6 +24,7 @@ public static class AndroidBridge
     private static global::Android.Widget.Button? _loginControl;
     private static global::Android.Widget.Button? _chatControl;
     private static bool _mobileControlsDisplayed;
+    private static bool _mobileControlsExpanded;
 
 
     public static Action<string>? StageChanged { get; set; }
@@ -320,7 +321,7 @@ public static class AndroidBridge
         panel.AddView(diagnostics, new global::Android.Widget.LinearLayout.LayoutParams(
             Dp(activity, 54), Dp(activity, 40)));
         frame.AddView(panel, new global::Android.Widget.FrameLayout.LayoutParams(
-            Dp(activity, 54), Dp(activity, 40),
+            Dp(activity, 72), Dp(activity, 80),
             global::Android.Views.GravityFlags.Top | global::Android.Views.GravityFlags.Right));
 
         // Compact landscape HUD. It is only shown after the real Intersect
@@ -331,7 +332,27 @@ public static class AndroidBridge
                 global::Android.Views.ViewGroup.LayoutParams.MatchParent,
                 global::Android.Views.ViewGroup.LayoutParams.WrapContent,
                 global::Android.Views.GravityFlags.Bottom));
-        mobileControls.Visibility = ViewStates.Visible;
+        // Keep original GWEN menu and HUD unobstructed. Optional native controls are hidden.
+        mobileControls.Visibility = ViewStates.Gone;
+        var controlsToggle = new global::Android.Widget.Button(activity)
+        {
+            Text = "MANDO", TextSize = 11
+        };
+        controlsToggle.SetTextColor(global::Android.Graphics.Color.White);
+        controlsToggle.SetBackgroundColor(global::Android.Graphics.Color.Argb(145, 0, 0, 0));
+        controlsToggle.Click += (_, _) =>
+        {
+            bool show;
+            lock (Sync)
+            {
+                _mobileControlsExpanded = !_mobileControlsExpanded;
+                show = _mobileControlsExpanded;
+            }
+            mobileControls.Visibility = show ? ViewStates.Visible : ViewStates.Gone;
+            Report(show ? "ANDROID_CONTROLS_EXPANDED" : "ANDROID_CONTROLS_COLLAPSED");
+        };
+        panel.AddView(controlsToggle, new global::Android.Widget.LinearLayout.LayoutParams(
+            Dp(activity, 72), Dp(activity, 38)));
         activity.SetContentView(frame);
         lock (Sync)
         {
@@ -580,11 +601,11 @@ public static class AndroidBridge
         activity.RunOnUiThread(() =>
         {
             // Menu needs mouse and keyboard too. Keep overlay accessible before login.
-            panel.Visibility = ViewStates.Visible;
+            panel.Visibility = _mobileControlsExpanded ? ViewStates.Visible : ViewStates.Gone;
             if (_loginControl != null) _loginControl.Visibility = inGame ? ViewStates.Gone : ViewStates.Visible;
             if (_chatControl != null) _chatControl.Visibility = inGame ? ViewStates.Visible : ViewStates.Gone;
         });
-        Report(inGame ? "ANDROID_TOUCH_CONTROLS_GAME_MODE" : "ANDROID_TOUCH_CONTROLS_MENU_MODE_VISIBLE");
+        Report(inGame ? "ANDROID_TOUCH_CONTROLS_GAME_MODE" : "ANDROID_TOUCH_CONTROLS_MENU_MODE");
     }
 
     private static void ShowDiagnostics(AndroidGameActivity activity)
