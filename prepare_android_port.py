@@ -512,6 +512,119 @@ replace_once(network,
                 return 999999;
             }""")
 
+
+# Android MonoGame does not accept absolute file paths through its default
+# TitleContainer XNB loader. These fonts were silently failing with LogTrace,
+# explaining a visible login window with EMPTY labels, fields and buttons.
+font_src = root / "Intersect.Client.Core" / "MonoGame" / "Graphics" / "MonoFont.cs"
+replace_once(font_src,
+    '            mFont = contentManager.Load<SpriteFont>(resolvedFileName);',
+"""#if ANDROID
+            // Android's default ContentManager only knows packaged asset names,
+            // but Kabra fonts were extracted to this app's private directory.
+            var onDiskDirectory = Path.GetDirectoryName(resolvedFileName)
+                ?? throw new InvalidOperationException("ANDROID_FONT_DIRECTORY_MISSING");
+            var androidFonts = new AndroidLocalFontContentManager(
+                contentManager.ServiceProvider, onDiskDirectory);
+            mFont = androidFonts.Load<SpriteFont>(Path.GetFileNameWithoutExtension(resolvedFileName));
+            Intersect.Client.Core.AndroidBridge.Report("ANDROID_FONT_READY: " + fontName + "_" + fontSize);
+#else
+            mFont = contentManager.Load<SpriteFont>(resolvedFileName);
+#endif""")
+replace_once(font_src,
+    '        catch (Exception ex)\\n        {\\n            ApplicationContext.Context.Value?.Logger.LogTrace(',
+"""        catch (Exception ex)
+        {
+#if ANDROID
+            Intersect.Client.Core.AndroidBridge.Report(
+                "ANDROID_FONT_FAILED: " + fontName + "_" + fontSize + ": " +
+                ex.GetType().Name + ": " + ex.Message);
+#endif
+            ApplicationContext.Context.Value?.Logger.LogTrace(""")
+with font_src.open("a", encoding="utf-8") as output:
+    output.write("""
+#if ANDROID
+/// <summary>
+/// Reads already-extracted .xnb fonts from the game's private data folder.
+/// MonoGame Android's default OpenStream assumes APK asset paths and silently
+/// rejects absolute disk paths; this override fixes ONLY that case.
+/// </summary>
+internal sealed class AndroidLocalFontContentManager : ContentManager
+{
+    private readonly string _fontDirectory;
+
+    public AndroidLocalFontContentManager(IServiceProvider services, string fontDirectory)
+        : base(services)
+    {
+        _fontDirectory = Path.GetFullPath(fontDirectory);
+    }
+
+    protected override Stream OpenStream(string assetName)
+    {
+        // Names come from Directory.GetFiles(resources/fonts), not user input.
+        var safeName = Path.GetFileName(assetName);
+        var fileName = Path.Combine(_fontDirectory, safeName + ".xnb");
+        if (!File.Exists(fileName))
+            throw new FileNotFoundException("ANDROID_FONT_XNB_NOT_FOUND: " + safeName);
+        return File.OpenRead(fileName);
+    }
+}
+#endif
+""")
+
+# A touch on the actual chat input must open the native Android keyboard and
+# invoke Intersect's normal send routine. A separate overlay chat button uses
+# the same routine and respects existing server chat rate limits.
+chat_src = root / "Intersect.Client.Core" / "Interface" / "Game" / "Chat" / "Chatbox.cs"
+replace_once(chat_src, '    public void SetChatboxText(string msg)\\n    {',
+"""#if ANDROID
+    public void SubmitAndroidChat(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        mChatboxInput.Text = text;
+        TrySendMessage();
+    }
+#endif
+
+    public void SetChatboxText(string msg)
+    {""")
+replace_once(chat_src,
+    '    void ChatboxInput_Clicked(Base sender, ClickedEventArgs arguments)\\n    {',
+"""    void ChatboxInput_Clicked(Base sender, ClickedEventArgs arguments)
+    {
+#if ANDROID
+        var previous = mChatboxInput.Text == GetDefaultInputText()
+            ? string.Empty : mChatboxInput.Text;
+        Intersect.Client.Core.AndroidBridge.OpenNativeKeyboard(
+            "CHAT KABRA", previous, false, 255,
+            value => SubmitAndroidChat(value ?? string.Empty));
+        return;
+#endif""")
+game_ui = root / "Intersect.Client.Core" / "Interface" / "Game" / "GameInterface.cs"
+replace_once(game_ui,'    //Chatbox\\n    public void SetChatboxText(string msg)',
+"""#if ANDROID
+    public void SubmitAndroidChat(string text) => mChatBox?.SubmitAndroidChat(text);
+#endif
+    //Chatbox
+    public void SetChatboxText(string msg)""")
+
+# Native emergency login button: calls the actual LoginWindow.TryLogin()
+# through the game input queue, not via simulated touch coordinates.
+login_src = root / "Intersect.Client.Core" / "Interface" / "Menu" / "LoginWindow.cs"
+replace_once(login_src,'    private void TryLogin()\\n    {',
+"""#if ANDROID
+    public void SubmitAndroidLogin() => TryLogin();
+#endif
+
+    private void TryLogin()
+    {""")
+main_menu_src = root / "Intersect.Client.Core" / "Interface" / "Menu" / "MainMenu.cs"
+replace_once(main_menu_src,'    private readonly LoginWindow _loginWindow;',
+"""    private readonly LoginWindow _loginWindow;
+#if ANDROID
+    public void SubmitAndroidLogin() => _loginWindow?.SubmitAndroidLogin();
+#endif""")
+
 # Android.Resource shadows the entity type in PacketHandler; force Intersect's full name.
 packet_handler = root / "Intersect.Client.Core" / "Networking" / "PacketHandler.cs"
 replace_once(packet_handler, 'var entity = new Resource(packet.EntityId, packet);',

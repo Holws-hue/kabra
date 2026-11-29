@@ -21,7 +21,7 @@ namespace Kabra.Android;
 public sealed class MainActivity : AndroidGameActivity
 {
     private const string PrefsFile = "kabra_lan";
-    private const string AssetMarker = ".kabra-assets-ready-v50-newclient";
+    private const string AssetMarker = ".kabra-assets-ready-v51-fontfix";
     private const string FixedHost = "523.ddns.net";
     private const ushort FixedPort = 55400;
     private global::Android.Widget.EditText? _host;
@@ -223,7 +223,7 @@ public sealed class MainActivity : AndroidGameActivity
         {
             Directory.CreateDirectory(root);
             Intersect.Client.Core.AndroidBridge.BeginDiagnostics(root);
-            Intersect.Client.Core.AndroidBridge.Report("KABRA_ANDROID_V50_NATIVE_RESOLUTION_PATCH");
+            Intersect.Client.Core.AndroidBridge.Report("KABRA_ANDROID_V51_XNB_FONT_FIX");
             Intersect.Client.Core.AndroidBridge.Report("KABRAGAMES_ANDROID_FIXED_DDNS_55400");
             Intersect.Client.Core.AndroidBridge.Report("ANDROID_DEVICE_INFO: " +
                 global::Android.OS.Build.Manufacturer + " " +

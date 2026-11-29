@@ -21,6 +21,8 @@ public static class AndroidBridge
     private static Action<string>? _status;
     private static global::Android.Widget.TextView? _overlayStatus;
     private static global::Android.Widget.LinearLayout? _mobileControls;
+    private static global::Android.Widget.Button? _loginControl;
+    private static global::Android.Widget.Button? _chatControl;
     private static bool _mobileControlsDisplayed;
 
 
@@ -523,6 +525,39 @@ public static class AndroidBridge
             value => Intersect.Client.MonoGame.Input.AndroidTouchInput.QueueText(value ?? ""));
         hotbar.AddView(keyboard,
             new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 62), Dp(activity, 42)));
+
+        _loginControl = new global::Android.Widget.Button(activity)
+        {
+            Text = "INICIAR SESION", TextSize = 12
+        };
+        _loginControl.SetTextColor(global::Android.Graphics.Color.White);
+        _loginControl.SetBackgroundColor(global::Android.Graphics.Color.Argb(224, 113, 43, 48));
+        _loginControl.Click += (_, _) => GameInputQueue.Enqueue(() =>
+        {
+            try
+            {
+                Intersect.Client.Interface.Interface.MenuUi?.MainMenu?.SubmitAndroidLogin();
+                Report("ANDROID_LOGIN_BUTTON_TAPPED");
+            }
+            catch (Exception ex) { ReportFatal("ANDROID_LOGIN_BUTTON_FAILED", ex); }
+        });
+        hotbar.AddView(_loginControl,
+            new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 146), Dp(activity, 42)));
+
+        _chatControl = new global::Android.Widget.Button(activity)
+        {
+            Text = "CHAT", TextSize = 13, Visibility = ViewStates.Gone
+        };
+        _chatControl.SetTextColor(global::Android.Graphics.Color.White);
+        _chatControl.SetBackgroundColor(global::Android.Graphics.Color.Argb(225, 28, 58, 75));
+        _chatControl.Click += (_, _) => OpenNativeKeyboard("CHAT KABRA", "",
+            false, 255, msg =>
+            {
+                if (!string.IsNullOrWhiteSpace(msg))
+                    Intersect.Client.Interface.Interface.GameUi?.SubmitAndroidChat(msg);
+            });
+        hotbar.AddView(_chatControl,
+            new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 88), Dp(activity, 42)));
         actions.AddView(hotbar);
         row.AddView(actions);
         return row;
@@ -546,6 +581,8 @@ public static class AndroidBridge
         {
             // Menu needs mouse and keyboard too. Keep overlay accessible before login.
             panel.Visibility = ViewStates.Visible;
+            if (_loginControl != null) _loginControl.Visibility = inGame ? ViewStates.Gone : ViewStates.Visible;
+            if (_chatControl != null) _chatControl.Visibility = inGame ? ViewStates.Visible : ViewStates.Gone;
         });
         Report(inGame ? "ANDROID_TOUCH_CONTROLS_GAME_MODE" : "ANDROID_TOUCH_CONTROLS_MENU_MODE_VISIBLE");
     }
@@ -695,6 +732,8 @@ public static class AndroidBridge
             _status = null;
             _overlayStatus = null;
             _mobileControls = null;
+            _loginControl = null;
+            _chatControl = null;
             _mobileControlsDisplayed = false;
             ViewAttached = false;
         }
