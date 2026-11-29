@@ -481,16 +481,16 @@ replace_once(input_cs, 'var mouseState = Mouse.GetState();\n\n            if (mo
 ui = root / "Intersect.Client.Core" / "Interface" / "Interface.cs"
 replace_once(ui, '            Scale = 1f //(GameGraphics.Renderer.GetScreenWidth()/1920f);',
 """            Scale = OperatingSystem.IsAndroid()
-                ? Math.Clamp(Math.Min(Graphics.Renderer.GetScreenWidth() / 1150f,
-                                      Graphics.Renderer.GetScreenHeight() / 600f), 1f, 2.3f)
+                ? Math.Clamp(Math.Min(Graphics.Renderer.GetScreenWidth() / 1280f,
+                                      Graphics.Renderer.GetScreenHeight() / 720f), 1f, 2f)
                 : 1f
 """.rstrip())
 replace_once(ui, '        sGameCanvas = new Canvas(Skin, "InGame");',
 """        sGameCanvas = new Canvas(Skin, "InGame")
         {
             Scale = OperatingSystem.IsAndroid()
-                ? Math.Clamp(Math.Min(Graphics.Renderer.GetScreenWidth() / 1560f,
-                                      Graphics.Renderer.GetScreenHeight() / 720f), 1f, 1.8f)
+                ? Math.Clamp(Math.Min(Graphics.Renderer.GetScreenWidth() / 1280f,
+                                      Graphics.Renderer.GetScreenHeight() / 720f), 1f, 2f)
                 : 1f
         };""")
 
