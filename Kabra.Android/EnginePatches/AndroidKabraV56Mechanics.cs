@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using Intersect.Client.General;
+using Microsoft.Xna.Framework;
 using Intersect.Client.Networking;
 using Intersect.Client.Entities;
 using Intersect.Enums;
