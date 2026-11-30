@@ -12,6 +12,7 @@ using MobileColor = Android.Graphics.Color;
 using MobileButton = Android.Widget.Button;
 using MobileCanvas = Android.Graphics.Canvas;
 using MobilePaint = Android.Graphics.Paint;
+using MobilePaintFlags = Android.Graphics.PaintFlags;
 using MobileView = Android.Views.View;
 using FilePath = System.IO.Path;
 
@@ -424,7 +425,6 @@ internal sealed class MobileJoystickView : MobileView
     {
         Clickable = true;
         Focusable = false;
-        LayerType = LayerType.Software;
     }
 
     protected override void OnDraw(MobileCanvas? canvas)
