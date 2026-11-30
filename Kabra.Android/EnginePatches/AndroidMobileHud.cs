@@ -202,31 +202,62 @@ public static partial class AndroidBridge
         };
         _mobileQuickMenu.Background = NativeBackground(activity);
         var shortcuts = new LinearLayout(activity) { Orientation = Orientation.Vertical };
-        var choices = new (string label, Keys key)[]
+        var choices = new (string Label, Action Action)[]
         {
-            ("Inventario", Keys.I), ("Hechizos", Keys.K), ("Personaje", Keys.C),
-            ("Misiones", Keys.L), ("Amigos", Keys.F), ("Grupo", Keys.P),
-            ("Clan", Keys.G), ("Ajustes", Keys.O)
+            ("INVENTARIO", KabraOpenNativeInventory),
+            ("PERSONAJE", () => KabraOpenNativeCharacter("Ficha")),
+            ("PROFESIONES", () => KabraOpenNativeCharacter("Profesiones")),
+            ("VESTUARIO", () => KabraOpenSkinShop(false)),
+            ("DISEÑOS HUD", () => KabraOpenSkinShop(false)),
+            ("MAPA (M)", KabraShowFullMap),
+            ("HECHIZOS", () => GameInputQueue.Enqueue(() =>
+                Intersect.Client.Interface.Interface.GameUi?.GameMenu?.ToggleSpellsWindow())),
+            ("MISIONES", () => GameInputQueue.Enqueue(() =>
+                Intersect.Client.Interface.Interface.GameUi?.GameMenu?.ToggleQuestsWindow())),
+            ("AMIGOS", () => GameInputQueue.Enqueue(() =>
+                Intersect.Client.Interface.Interface.GameUi?.GameMenu?.ToggleFriendsWindow())),
+            ("GRUPO", () => GameInputQueue.Enqueue(() =>
+                Intersect.Client.Interface.Interface.GameUi?.GameMenu?.TogglePartyWindow())),
+            ("CLAN", () => GameInputQueue.Enqueue(() =>
+                Intersect.Client.Interface.Interface.GameUi?.GameMenu?.ToggleGuildWindow())),
+            ("AJUSTES", () => GameInputQueue.Enqueue(() =>
+                Intersect.Client.Interface.Interface.GameUi?.EscapeMenu?.OpenSettingsWindow()))
         };
         for (var i = 0; i < choices.Length; i += 2)
         {
             var pair = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
-            foreach (var (label, key) in choices.Skip(i).Take(2))
+            foreach (var (label, action) in choices.Skip(i).Take(2))
             {
                 pair.AddView(MobileAction(activity, label, () =>
                 {
-                    Intersect.Client.MonoGame.Input.AndroidTouchInput.TapVirtualKey(key);
-                    _mobileQuickMenu!.Visibility = ViewStates.Gone;
-                }), new LinearLayout.LayoutParams(D(94), D(36)));
+                    action();
+                    if (_mobileQuickMenu != null)
+                        _mobileQuickMenu.Visibility = ViewStates.Gone;
+                }), new LinearLayout.LayoutParams(D(107), D(36)));
             }
             shortcuts.AddView(pair);
         }
-        _mobileQuickMenu.AddView(shortcuts);
-        var menuParams = new FrameLayout.LayoutParams(D(192), D(155),
+        var scrollMenu = new ScrollView(activity)
+        {
+            VerticalScrollBarEnabled = true,
+            FillViewport = false
+        };
+        scrollMenu.AddView(shortcuts);
+        _mobileQuickMenu.AddView(scrollMenu,
+            new FrameLayout.LayoutParams(D(218), D(225)));
+        var menuParams = new FrameLayout.LayoutParams(D(220), D(228),
             GravityFlags.Right | GravityFlags.Top);
         menuParams.RightMargin = D(164);
         menuParams.TopMargin = D(142);
         root.AddView(_mobileQuickMenu, menuParams);
+
+        // Personalise both the native player HUD and genuine Gwen TargetBox.
+        var brushes = MobileAction(activity, "🎨 DISEÑOS",
+            () => KabraOpenSkinShop(false));
+        var brushParams = new FrameLayout.LayoutParams(D(116), D(31),
+            GravityFlags.Top | GravityFlags.CenterHorizontal);
+        brushParams.TopMargin = D(74);
+        root.AddView(brushes, brushParams);
         root.Clickable = false;
         InstallKabraNativeInfo(activity, root);
         _mobileHudVisible = true;
@@ -411,6 +442,8 @@ public static partial class AndroidBridge
     private static void StopKabraMobileHud()
     {
         _mobileHudVisible = false;
+        KabraSetRunPressed(false);
+        KabraCloseNativePages();
         StopKabraNativeInfo();
         _mobileJoystick?.ResetDirection();
         _mobileJoystick = null;
