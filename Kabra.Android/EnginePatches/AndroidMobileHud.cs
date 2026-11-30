@@ -92,7 +92,13 @@ public static partial class AndroidBridge
         }),
             new LinearLayout.LayoutParams(D(74), D(36)));
         actions.AddView(third);
-        var rightParams = new FrameLayout.LayoutParams(D(154), D(118),
+        var fourth = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        fourth.AddView(MobileAction(activity, "SALTAR", KabraRequestJump, true),
+            new LinearLayout.LayoutParams(D(78), D(36)));
+        fourth.AddView(MobileAction(activity, "MAPA (M)", KabraShowFullMap),
+            new LinearLayout.LayoutParams(D(74), D(36)));
+        actions.AddView(fourth);
+        var rightParams = new FrameLayout.LayoutParams(D(154), D(154),
             GravityFlags.Right | GravityFlags.Bottom);
         rightParams.RightMargin = D(7);
         rightParams.BottomMargin = bottomMargin;
