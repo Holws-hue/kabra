@@ -328,8 +328,13 @@ public static partial class AndroidBridge
             using var doc = JsonDocument.Parse(packet.Prompt);
             var body = doc.RootElement;
             if (body.ValueKind != JsonValueKind.Object) return true;
-            if (!body.TryGetProperty("type", out var type) ||
-                type.GetString() != "state") return true;
+            // Original V2 Skin50 replies use {op:"state",actor:"<guid>"}
+            // (not a "type" property); validate the sender and the request.
+            if (!body.TryGetProperty("op", out var kind) ||
+                kind.GetString() != "state" ||
+                !body.TryGetProperty("actor", out var actorText) ||
+                !Guid.TryParseExact(actorText.GetString(), "N", out var actor) ||
+                actor != me.Id) return true;
             if (!body.TryGetProperty("request", out var requestString) ||
                 !Guid.TryParseExact(requestString.GetString(), "N", out var request))
                 return true;
@@ -353,12 +358,13 @@ public static partial class AndroidBridge
                     !bal.TryGetInt64(out var newBalance) || newBalance < 0 ||
                     !body.TryGetProperty("owned", out var ownedArray) ||
                     ownedArray.ValueKind != JsonValueKind.Array) return true;
-                var panels = new HashSet<int> { 0 };
+                var panels = new HashSet<int>();
                 foreach (var entry in ownedArray.EnumerateArray())
                 {
                     if (!entry.TryGetInt32(out var id) ||
                         id is < 0 or >= 29 || !panels.Add(id)) return true;
                 }
+                panels.Add(0);
                 var themes = new HashSet<int> { 100 };
                 if (body.TryGetProperty("themes", out var themesArray))
                 {
@@ -366,16 +372,20 @@ public static partial class AndroidBridge
                     foreach (var entry in themesArray.EnumerateArray())
                     {
                         if (!entry.TryGetInt32(out var id) ||
-                            id is <= 100 or > 106 || !themes.Add(id)) return true;
+                            id is < 100 or > 106 || (id != 100 && !themes.Add(id)))
+                            return true;
                     }
                 }
                 if (!body.TryGetProperty("equipped", out var panelId) ||
                     !panelId.TryGetInt32(out var equippedPanel) ||
                     !panels.Contains(equippedPanel)) return true;
                 int equippedTheme = 100;
-                if (body.TryGetProperty("theme", out var themeId) &&
-                    (!themeId.TryGetInt32(out equippedTheme) ||
-                    !themes.Contains(equippedTheme))) return true;
+                if (body.TryGetProperty("theme", out var themeId))
+                {
+                    if (!themeId.TryGetInt32(out equippedTheme)) return true;
+                    if (equippedTheme == 0) equippedTheme = 100;
+                    if (!themes.Contains(equippedTheme)) return true;
+                }
 
                 long bronze = -1, silver = -1, gold = -1;
                 if (body.TryGetProperty("coins", out var coinArray))
