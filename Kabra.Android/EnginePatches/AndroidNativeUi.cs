@@ -1,0 +1,580 @@
+using Android.Views;
+using Android.Widget;
+using Android.Graphics;
+using Android.Graphics.Drawables;
+using Android.Text;
+using Microsoft.Xna.Framework.Input;
+using System.Linq;
+
+namespace Intersect.Client.Core;
+
+/// <summary>
+/// KABRA Android-native, responsive, readable interface. The Intersect game
+/// continues to handle authentication, networking, characters and gameplay.
+/// This layer is a visual/input frontend only, not a second game client.
+/// </summary>
+public static partial class AndroidBridge
+{
+    private static AndroidGameActivity? _nativeActivity;
+    private static FrameLayout? _nativeMenuLayer;
+    private static FrameLayout? _nativeGameLayer;
+    private static LinearLayout? _nativeForm;
+    private static TextView? _nativeFeedback;
+    private static EditText? _nativeUser;
+    private static EditText? _nativePassword;
+    private static EditText? _nativeEmail;
+    private static EditText? _nativePasswordAgain;
+    private static CheckBox? _nativeRemember;
+    private static EditText? _nativeCharacterName;
+    private static Spinner? _nativeClassSpinner;
+    private static RadioGroup? _nativeGenderGroup;
+    private static string[] _nativeClasses = Array.Empty<string>();
+    private static (int Index, string Name, int Level, string Class)[] _nativeCharacters =
+        Array.Empty<(int, string, int, string)>();
+    private static string _nativePage = "login";
+
+    private static GradientDrawable NativeBackground(AndroidGameActivity activity, bool primary = false)
+    {
+        var drawable = new GradientDrawable();
+        drawable.SetColor(primary ? Color.Rgb(152, 53, 60) : Color.Argb(229, 18, 23, 39));
+        drawable.SetCornerRadius(Dp(activity, 12));
+        drawable.SetStroke(Dp(activity, 1), primary
+            ? Color.Rgb(227, 159, 113)
+            : Color.Argb(185, 176, 134, 95));
+        return drawable;
+    }
+
+    private static TextView NativeText(AndroidGameActivity activity, string text, int size,
+        Color? color = null, bool bold = false)
+    {
+        var label = new TextView(activity)
+        {
+            Text = text,
+            TextSize = size,
+            Gravity = GravityFlags.CenterVertical
+        };
+        label.SetTextColor(color ?? Color.Rgb(238, 230, 218));
+        if (bold) label.Typeface = Typeface.DefaultBold;
+        return label;
+    }
+
+    private static Button NativeButton(AndroidGameActivity activity, string text, bool primary = false)
+    {
+        var button = new Button(activity)
+        {
+            Text = text,
+            TextSize = 12
+        };
+        button.SetAllCaps(false);
+        button.SetTextColor(Color.White);
+        button.Background = NativeBackground(activity, primary);
+        button.SetPadding(Dp(activity, 7), 0, Dp(activity, 7), 0);
+        button.SetMinHeight(0);
+        button.MinimumHeight = 0;
+        return button;
+    }
+
+    private static EditText NativeField(AndroidGameActivity activity, string hint,
+        bool password = false, bool email = false)
+    {
+        var field = new EditText(activity)
+        {
+            Hint = hint,
+            TextSize = 13,
+            SingleLine = true,
+            InputType = password
+                ? InputTypes.ClassText | InputTypes.TextVariationPassword
+                : email ? InputTypes.ClassText | InputTypes.TextVariationEmailAddress
+                        : InputTypes.ClassText
+        };
+        field.SetHintTextColor(Color.Rgb(166, 164, 169));
+        field.SetTextColor(Color.White);
+        field.Background = NativeBackground(activity);
+        field.SetPadding(Dp(activity, 10), 0, Dp(activity, 10), 0);
+        return field;
+    }
+
+    private static void NativeAddField(AndroidGameActivity activity, LinearLayout parent, EditText field)
+    {
+        var lp = new LinearLayout.LayoutParams(-1, Dp(activity, 35));
+        lp.BottomMargin = Dp(activity, 5);
+        parent.AddView(field, lp);
+    }
+
+    private static void NativeAddAction(AndroidGameActivity activity, LinearLayout parent, Button button)
+    {
+        var lp = new LinearLayout.LayoutParams(-1, Dp(activity, 34));
+        lp.BottomMargin = Dp(activity, 4);
+        parent.AddView(button, lp);
+    }
+
+    private static void InstallNativeKabraUi(AndroidGameActivity activity, FrameLayout frame)
+    {
+        _nativeActivity = activity;
+
+        var menu = new FrameLayout(activity);
+        menu.SetBackgroundColor(Color.Rgb(11, 16, 29));
+        var main = new LinearLayout(activity)
+        {
+            Orientation = Orientation.Vertical,
+            FocusableInTouchMode = true
+        };
+        main.SetPadding(Dp(activity, 9), Dp(activity, 5),
+            Dp(activity, 9), Dp(activity, 5));
+
+        // Original project branding, when available, without relying on GWEN fonts.
+        var header = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        header.SetGravity(GravityFlags.CenterVertical);
+        var logoPath = Path.Combine(Environment.CurrentDirectory, "resources", "gui", "kabra_marca.png");
+        if (File.Exists(logoPath))
+        {
+            try
+            {
+                var bitmap = BitmapFactory.DecodeFile(logoPath);
+                if (bitmap != null)
+                {
+                    var logo = new ImageView(activity);
+                    logo.SetImageBitmap(bitmap);
+                    logo.SetScaleType(ImageView.ScaleType.FitCenter);
+                    header.AddView(logo, new LinearLayout.LayoutParams(Dp(activity, 139), Dp(activity, 42)));
+                }
+            }
+            catch (Exception ex) { Report("NATIVE_LOGO_FALLBACK: " + ex.GetType().Name); }
+        }
+        var title = NativeText(activity, "KABRA  ONLINE", 17,
+            Color.Rgb(241, 195, 136), true);
+        header.AddView(title, new LinearLayout.LayoutParams(0, Dp(activity, 43), 1f));
+        header.AddView(NativeText(activity, "EDICIÓN ANDROID", 10,
+            Color.Rgb(204, 196, 187)), new LinearLayout.LayoutParams(-2, -2));
+        main.AddView(header, new LinearLayout.LayoutParams(-1, Dp(activity, 45)));
+
+        var columns = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        var left = new LinearLayout(activity) { Orientation = Orientation.Vertical };
+        left.Background = NativeBackground(activity);
+        left.SetPadding(Dp(activity, 11), Dp(activity, 5),
+            Dp(activity, 11), Dp(activity, 5));
+        var leftHeading = NativeText(activity, "TU AVENTURA COMIENZA ACÁ", 13,
+            Color.Rgb(243, 203, 160), true);
+        left.AddView(leftHeading, new LinearLayout.LayoutParams(-1, Dp(activity, 24)));
+        var formScroll = new ScrollView(activity);
+        formScroll.FillViewport = false;
+        formScroll.VerticalScrollBarEnabled = false;
+        _nativeForm = new LinearLayout(activity) { Orientation = Orientation.Vertical };
+        _nativeForm.SetPadding(0, Dp(activity, 2), 0, 0);
+        formScroll.AddView(_nativeForm);
+        left.AddView(formScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        var spacer = new Space(activity);
+        var right = new LinearLayout(activity) { Orientation = Orientation.Vertical };
+        right.Background = NativeBackground(activity);
+        right.SetPadding(Dp(activity, 10), Dp(activity, 7),
+            Dp(activity, 10), Dp(activity, 6));
+        right.AddView(NativeText(activity, "NOTICIAS DEL REINO", 15,
+            Color.Rgb(242, 206, 160), true), new LinearLayout.LayoutParams(-1, Dp(activity, 28)));
+        right.AddView(NativeText(activity, "Kabra Online 2D  ·  Comunidad",
+            11, Color.Rgb(204, 204, 213)),
+            new LinearLayout.LayoutParams(-1, Dp(activity, 18)));
+        var newsText = "Bienvenido al mundo de Kabra.\n\n" +
+                       "Iniciá sesión para continuar tu aventura, " +
+                       "conocer a otros jugadores y explorar el reino.";
+        var newsPath = Path.Combine(Environment.CurrentDirectory, "resources", "kabra_novedades.txt");
+        try
+        {
+            if (File.Exists(newsPath))
+            {
+                var news = File.ReadAllText(newsPath).Trim();
+                if (news.Length is > 5 and < 1800) newsText = news;
+            }
+        }
+        catch (Exception ex) { Report("NATIVE_NEWS_FALLBACK: " + ex.GetType().Name); }
+        var newsScroller = new ScrollView(activity)
+        {
+            VerticalScrollBarEnabled = false
+        };
+        var newsLabel = NativeText(activity, newsText, 12, Color.Rgb(224, 215, 209));
+        newsLabel.Gravity = GravityFlags.Top;
+        newsLabel.SetPadding(Dp(activity, 5), Dp(activity, 10),
+            Dp(activity, 5), Dp(activity, 6));
+        newsScroller.AddView(newsLabel);
+        right.AddView(newsScroller, new LinearLayout.LayoutParams(-1, 0, 1f));
+        right.AddView(NativeText(activity,
+            "LOGIN • PERSONAJES • AVENTURA", 10, Color.Rgb(199, 164, 137)),
+            new LinearLayout.LayoutParams(-1, Dp(activity, 25)));
+
+        columns.AddView(left, new LinearLayout.LayoutParams(0, -1, 1.05f));
+        columns.AddView(spacer, new LinearLayout.LayoutParams(Dp(activity, 7), 1));
+        columns.AddView(right, new LinearLayout.LayoutParams(0, -1, 0.95f));
+        main.AddView(columns, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        var footer = NativeText(activity,
+            "KABRA ONLINE  •  MÓVIL  |  Usá los controles táctiles dentro del juego",
+            10, Color.Rgb(176, 179, 194));
+        main.AddView(footer, new LinearLayout.LayoutParams(-1, Dp(activity, 21)));
+        menu.AddView(main, new FrameLayout.LayoutParams(-1, -1));
+        frame.AddView(menu, new FrameLayout.LayoutParams(-1, -1));
+        _nativeMenuLayer = menu;
+
+        // Floating controls: only the buttons receive touches, the center stays free.
+        _nativeGameLayer = CreateNativeGameHud(activity);
+        frame.AddView(_nativeGameLayer, new FrameLayout.LayoutParams(-1, -1));
+        _nativeGameLayer.Visibility = ViewStates.Gone;
+        NativeBuildForm();
+        main.RequestFocus();
+        Report("KABRA_NATIVE_ADAPTIVE_UI_READY");
+    }
+
+    private static void NativeStatus(string status)
+    {
+        var activity = _nativeActivity;
+        if (activity == null) return;
+        activity.RunOnUiThread(() =>
+        {
+            if (_nativeFeedback != null) _nativeFeedback.Text = status;
+        });
+    }
+
+    public static void NativeShowLogin()
+    {
+        var activity = _nativeActivity;
+        if (activity == null) return;
+        activity.RunOnUiThread(() =>
+        {
+            if (_nativePage == "login") return;
+            _nativePage = "login";
+            NativeBuildForm();
+        });
+    }
+
+    public static void NativeShowCharacters((int index, string name, int level, string className)[] characters)
+    {
+        var activity = _nativeActivity;
+        if (activity == null) return;
+        _nativeCharacters = characters.Select(c =>
+            (c.index, c.name, c.level, c.className)).ToArray();
+        activity.RunOnUiThread(() =>
+        {
+            _nativePage = "characters";
+            NativeBuildForm();
+        });
+    }
+
+    public static void NativeShowCreation(string[] classNames)
+    {
+        var activity = _nativeActivity;
+        if (activity == null) return;
+        _nativeClasses = classNames;
+        activity.RunOnUiThread(() =>
+        {
+            _nativePage = "create";
+            NativeBuildForm();
+        });
+    }
+
+    private static void NativeBuildForm()
+    {
+        var activity = _nativeActivity;
+        var panel = _nativeForm;
+        if (activity == null || panel == null) return;
+        panel.RemoveAllViews();
+        _nativeFeedback = null;
+        _nativeUser = null;
+        _nativePassword = null;
+        _nativeEmail = null;
+        _nativePasswordAgain = null;
+        _nativeRemember = null;
+        _nativeCharacterName = null;
+        _nativeClassSpinner = null;
+        _nativeGenderGroup = null;
+
+        if (_nativePage == "login") NativeBuildLogin(activity, panel);
+        else if (_nativePage == "register") NativeBuildRegister(activity, panel);
+        else if (_nativePage == "characters") NativeBuildCharacters(activity, panel);
+        else if (_nativePage == "create") NativeBuildCreator(activity, panel);
+
+        _nativeFeedback = NativeText(activity, "", 11, Color.Rgb(237, 187, 153));
+        _nativeFeedback.SetPadding(Dp(activity, 1), Dp(activity, 3), 0, 0);
+        panel.AddView(_nativeFeedback, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private static void NativeBuildLogin(AndroidGameActivity activity, LinearLayout panel)
+    {
+        _nativeUser = NativeField(activity, "Usuario");
+        NativeAddField(activity, panel, _nativeUser);
+        _nativePassword = NativeField(activity, "Contraseña", password: true);
+        NativeAddField(activity, panel, _nativePassword);
+
+        var actions = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        var submit = NativeButton(activity, "ENTRAR AL MUNDO", true);
+        submit.Click += (_, _) =>
+        {
+            var user = _nativeUser?.Text?.Trim() ?? "";
+            var password = _nativePassword?.Text ?? "";
+            if (user.Length < 3 || password.Length < 3)
+            {
+                NativeStatus("Completá usuario y contraseña.");
+                return;
+            }
+            NativeStatus("Conectando con el servidor...");
+            var save = _nativeRemember?.Checked == true;
+            GameInputQueue.Enqueue(() =>
+                Intersect.Client.Interface.Interface.MenuUi?.MainMenu?.AndroidNativeLogin(user, password, save));
+        };
+        actions.AddView(submit, new LinearLayout.LayoutParams(0, Dp(activity, 37), 1.3f));
+        var register = NativeButton(activity, "CREAR CUENTA");
+        register.Click += (_, _) =>
+        {
+            _nativePage = "register";
+            NativeBuildForm();
+        };
+        var regParams = new LinearLayout.LayoutParams(0, Dp(activity, 37), 0.9f);
+        regParams.LeftMargin = Dp(activity, 6);
+        actions.AddView(register, regParams);
+        panel.AddView(actions, new LinearLayout.LayoutParams(-1, Dp(activity, 39)));
+
+        _nativeRemember = new CheckBox(activity) { Text = "Recordar mi sesión", TextSize = 11 };
+        _nativeRemember.SetTextColor(Color.Rgb(219, 214, 206));
+        panel.AddView(_nativeRemember, new LinearLayout.LayoutParams(-1, Dp(activity, 32)));
+    }
+
+    private static void NativeBuildRegister(AndroidGameActivity activity, LinearLayout panel)
+    {
+        _nativeUser = NativeField(activity, "Nombre de usuario");
+        NativeAddField(activity, panel, _nativeUser);
+        _nativeEmail = NativeField(activity, "Correo electrónico", email: true);
+        NativeAddField(activity, panel, _nativeEmail);
+        _nativePassword = NativeField(activity, "Contraseña", password: true);
+        NativeAddField(activity, panel, _nativePassword);
+        _nativePasswordAgain = NativeField(activity, "Repetir contraseña", password: true);
+        NativeAddField(activity, panel, _nativePasswordAgain);
+        var send = NativeButton(activity, "CREAR CUENTA", true);
+        send.Click += (_, _) =>
+        {
+            var user = _nativeUser?.Text?.Trim() ?? "";
+            var email = _nativeEmail?.Text?.Trim() ?? "";
+            var password = _nativePassword?.Text ?? "";
+            if (user.Length < 3 || email.Length < 5 || password.Length < 3)
+            {
+                NativeStatus("Completá todos los datos.");
+                return;
+            }
+            if (password != (_nativePasswordAgain?.Text ?? ""))
+            {
+                NativeStatus("Las contraseñas no coinciden.");
+                return;
+            }
+            NativeStatus("Enviando registro al servidor...");
+            GameInputQueue.Enqueue(() =>
+                Intersect.Client.Interface.Interface.MenuUi?.MainMenu?.AndroidNativeRegister(user, email, password));
+        };
+        NativeAddAction(activity, panel, send);
+        var back = NativeButton(activity, "VOLVER AL ACCESO");
+        back.Click += (_, _) => { _nativePage = "login"; NativeBuildForm(); };
+        NativeAddAction(activity, panel, back);
+    }
+
+    private static void NativeBuildCharacters(AndroidGameActivity activity, LinearLayout panel)
+    {
+        panel.AddView(NativeText(activity, "ELEGÍ TU PERSONAJE", 13,
+            Color.Rgb(237, 195, 141), true));
+        var count = 0;
+        foreach (var character in _nativeCharacters)
+        {
+            if (string.IsNullOrWhiteSpace(character.Name)) continue;
+            var index = character.Index;
+            var play = NativeButton(activity,
+                character.Name + "  ·  Nv. " + character.Level + "  ·  " + character.Class, true);
+            play.Click += (_, _) =>
+            {
+                NativeStatus("Entrando al mundo con " + character.Name + "...");
+                GameInputQueue.Enqueue(() =>
+                    Intersect.Client.Interface.Interface.MenuUi?.MainMenu?.AndroidPlayCharacter(index));
+            };
+            NativeAddAction(activity, panel, play);
+            count++;
+        }
+        if (count == 0)
+            panel.AddView(NativeText(activity, "Aún no tenés personajes.", 12));
+        var create = NativeButton(activity, "NUEVO PERSONAJE");
+        create.Click += (_, _) =>
+        {
+            NativeStatus("Solicitando creación de personaje...");
+            GameInputQueue.Enqueue(() =>
+                Intersect.Client.Interface.Interface.MenuUi?.MainMenu?.AndroidRequestNewCharacter());
+        };
+        NativeAddAction(activity, panel, create);
+        var logout = NativeButton(activity, "CERRAR SESIÓN");
+        logout.Click += (_, _) => GameInputQueue.Enqueue(() =>
+        {
+            Intersect.Client.Core.Main.Logout(false, skipFade: true);
+            NativeShowLogin();
+        });
+        NativeAddAction(activity, panel, logout);
+    }
+
+    private static void NativeBuildCreator(AndroidGameActivity activity, LinearLayout panel)
+    {
+        _nativeCharacterName = NativeField(activity, "Nombre de tu personaje");
+        NativeAddField(activity, panel, _nativeCharacterName);
+        if (_nativeClasses.Length == 0)
+        {
+            panel.AddView(NativeText(activity,
+                "El servidor todavía no cargó las clases disponibles.", 11));
+            return;
+        }
+        var spinner = new Spinner(activity);
+        spinner.Background = NativeBackground(activity);
+        var adapter = new ArrayAdapter<string>(activity,
+            global::Android.Resource.Layout.SimpleSpinnerItem, _nativeClasses);
+        adapter.SetDropDownViewResource(global::Android.Resource.Layout.SimpleSpinnerDropDownItem);
+        spinner.Adapter = adapter;
+        _nativeClassSpinner = spinner;
+        panel.AddView(spinner, new LinearLayout.LayoutParams(-1, Dp(activity, 37)));
+
+        var genders = new RadioGroup(activity) { Orientation = Orientation.Horizontal };
+        var male = new RadioButton(activity) { Text = "Masculino", TextSize = 12 };
+        var female = new RadioButton(activity) { Text = "Femenino", TextSize = 12 };
+        male.Id = View.GenerateViewId();
+        female.Id = View.GenerateViewId();
+        genders.AddView(male);
+        genders.AddView(female);
+        genders.Check(male.Id);
+        _nativeGenderGroup = genders;
+        panel.AddView(genders, new LinearLayout.LayoutParams(-1, Dp(activity, 38)));
+
+        var create = NativeButton(activity, "CREAR PERSONAJE", true);
+        create.Click += (_, _) =>
+        {
+            var name = _nativeCharacterName?.Text?.Trim() ?? "";
+            var className = _nativeClassSpinner?.SelectedItem?.ToString() ?? "";
+            var isFemale = genders.CheckedRadioButtonId == female.Id;
+            if (name.Length < 3)
+            {
+                NativeStatus("Ingresá un nombre válido.");
+                return;
+            }
+            NativeStatus("Creando personaje...");
+            GameInputQueue.Enqueue(() =>
+                Intersect.Client.Interface.Interface.MenuUi?.MainMenu?.AndroidCreateCharacter(name, className, isFemale));
+        };
+        NativeAddAction(activity, panel, create);
+        var back = NativeButton(activity, "VOLVER A MIS PERSONAJES");
+        back.Click += (_, _) =>
+        {
+            GameInputQueue.Enqueue(() =>
+                Intersect.Client.Interface.Interface.MenuUi?.MainMenu?.AndroidReturnToCharacters());
+        };
+        NativeAddAction(activity, panel, back);
+    }
+
+    private static FrameLayout CreateNativeGameHud(AndroidGameActivity activity)
+    {
+        var layer = new FrameLayout(activity);
+        var movement = new LinearLayout(activity) { Orientation = Orientation.Vertical };
+        var north = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        north.AddView(new Space(activity),
+            new LinearLayout.LayoutParams(Dp(activity, 40), Dp(activity, 40)));
+        north.AddView(NativeVirtualKey(activity, "▲", Keys.W),
+            new LinearLayout.LayoutParams(Dp(activity, 40), Dp(activity, 40)));
+        movement.AddView(north);
+        var south = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        foreach (var (text, key) in new[] { ("◀", Keys.A), ("▼", Keys.S), ("▶", Keys.D) })
+            south.AddView(NativeVirtualKey(activity, text, key),
+                new LinearLayout.LayoutParams(Dp(activity, 40), Dp(activity, 40)));
+        movement.AddView(south);
+        var movementParams = new FrameLayout.LayoutParams(
+            Dp(activity, 120), Dp(activity, 80),
+            GravityFlags.Left | GravityFlags.Bottom);
+        movementParams.LeftMargin = Dp(activity, 9);
+        movementParams.BottomMargin = Dp(activity, 8);
+        layer.AddView(movement, movementParams);
+
+        var actions = new LinearLayout(activity) { Orientation = Orientation.Vertical };
+        var row1 = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        foreach (var (text, key) in new[] {
+            ("ATQ", Keys.Space), ("USAR", Keys.E), ("BOL", Keys.I), ("MAP", Keys.M)
+        })
+            row1.AddView(NativeVirtualKey(activity, text, key),
+                new LinearLayout.LayoutParams(Dp(activity, 49), Dp(activity, 38)));
+        actions.AddView(row1);
+        var row2 = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        foreach (var (text, key) in new[] {
+            ("1", Keys.D1), ("2", Keys.D2), ("3", Keys.D3)
+        })
+            row2.AddView(NativeVirtualKey(activity, text, key),
+                new LinearLayout.LayoutParams(Dp(activity, 37), Dp(activity, 38)));
+        var chat = NativeButton(activity, "CHAT");
+        chat.Click += (_, _) => OpenNativeKeyboard(
+            "Chat de Kabra", "", false, 255,
+            value =>
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                    Intersect.Client.Interface.Interface.GameUi?.SubmitAndroidChat(value);
+            });
+        row2.AddView(chat, new LinearLayout.LayoutParams(Dp(activity, 83), Dp(activity, 38)));
+        actions.AddView(row2);
+        var actionsParams = new FrameLayout.LayoutParams(
+            Dp(activity, 196), Dp(activity, 80),
+            GravityFlags.Right | GravityFlags.Bottom);
+        actionsParams.RightMargin = Dp(activity, 10);
+        actionsParams.BottomMargin = Dp(activity, 8);
+        layer.AddView(actions, actionsParams);
+        return layer;
+    }
+
+    private static Button NativeVirtualKey(AndroidGameActivity activity,
+        string label, Keys key)
+    {
+        var button = NativeButton(activity, label);
+        button.TextSize = 11;
+        button.Alpha = .83f;
+        button.Touch += (_, e) =>
+        {
+            if (e.Event == null) return;
+            switch (e.Event.ActionMasked)
+            {
+                case MotionEventActions.Down:
+                case MotionEventActions.PointerDown:
+                    Intersect.Client.MonoGame.Input.AndroidTouchInput.SetVirtualKey(key, true);
+                    break;
+                case MotionEventActions.Up:
+                case MotionEventActions.PointerUp:
+                case MotionEventActions.Cancel:
+                    Intersect.Client.MonoGame.Input.AndroidTouchInput.SetVirtualKey(key, false);
+                    break;
+            }
+            e.Handled = true;
+        };
+        return button;
+    }
+
+    private static void UpdateNativeKabraUi(bool inGame)
+    {
+        var activity = _nativeActivity;
+        if (activity == null) return;
+        activity.RunOnUiThread(() =>
+        {
+            if (_nativeMenuLayer != null)
+                _nativeMenuLayer.Visibility = inGame ? ViewStates.Gone : ViewStates.Visible;
+            if (_nativeGameLayer != null)
+                _nativeGameLayer.Visibility = inGame ? ViewStates.Visible : ViewStates.Gone;
+        });
+    }
+
+    private static void StopNativeKabraUi()
+    {
+        _nativeActivity = null;
+        _nativeMenuLayer = null;
+        _nativeGameLayer = null;
+        _nativeForm = null;
+        _nativeFeedback = null;
+        _nativeUser = null;
+        _nativePassword = null;
+        _nativeEmail = null;
+        _nativePasswordAgain = null;
+        _nativeRemember = null;
+        _nativeCharacterName = null;
+        _nativeClassSpinner = null;
+        _nativeGenderGroup = null;
+        _nativePage = "login";
+    }
+}
