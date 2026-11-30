@@ -81,10 +81,18 @@ public static partial class AndroidBridge
         var third = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
         // Shift and J are Android input bindings; custom survival features
         // require matching actual code in the game, not fabricated client logic.
-        third.AddView(MobileHoldKey(activity, "CORRER", Keys.LeftShift),
+        third.AddView(MobileHoldKey(activity, "CORRER", Keys.J),
             new LinearLayout.LayoutParams(D(78), D(36)));
-        third.AddView(MobileAction(activity, "SALTAR", () =>
-            Intersect.Client.MonoGame.Input.AndroidTouchInput.TapVirtualKey(Keys.J)),
+        third.AddView(MobileAction(activity, "ESTADO", () =>
+        {
+            var dialog = new global::Android.App.AlertDialog.Builder(activity);
+            dialog.SetTitle("Estado del personaje");
+            dialog.SetMessage("Vida y maná se muestran arriba a la izquierda. " +
+                "Hambre, sed, hemorragia, cansancio, sueño y oxígeno se habilitarán cuando " +
+                "el servidor entregue los datos de supervivencia al cliente Android.");
+            dialog.SetPositiveButton("CERRAR", (_, _) => {});
+            dialog.Show();
+        }),
             new LinearLayout.LayoutParams(D(74), D(36)));
         actions.AddView(third);
         var rightParams = new FrameLayout.LayoutParams(D(154), D(118),
@@ -182,8 +190,8 @@ public static partial class AndroidBridge
         menus.AddView(toggle, new LinearLayout.LayoutParams(D(110), D(37)));
         var menuAnchor = new FrameLayout.LayoutParams(D(112), D(37),
             GravityFlags.Top | GravityFlags.Right);
-        menuAnchor.TopMargin = D(95);
-        menuAnchor.RightMargin = D(10);
+        menuAnchor.TopMargin = D(104);
+        menuAnchor.RightMargin = D(164);
         root.AddView(menus, menuAnchor);
         _mobileQuickMenu = new FrameLayout(activity)
         {
@@ -213,12 +221,13 @@ public static partial class AndroidBridge
         _mobileQuickMenu.AddView(shortcuts);
         var menuParams = new FrameLayout.LayoutParams(D(192), D(155),
             GravityFlags.Right | GravityFlags.Top);
-        menuParams.RightMargin = D(10);
-        menuParams.TopMargin = D(135);
+        menuParams.RightMargin = D(164);
+        menuParams.TopMargin = D(142);
         root.AddView(_mobileQuickMenu, menuParams);
         root.Clickable = false;
+        InstallKabraNativeInfo(activity, root);
         _mobileHudVisible = true;
-        Report("KABRA_ANDROID_V54_JOYSTICK_HOTBAR_READY");
+        Report("KABRA_ANDROID_V55_PLAYER_AND_STATUS_READY");
         return root;
     }
 
@@ -399,6 +408,7 @@ public static partial class AndroidBridge
     private static void StopKabraMobileHud()
     {
         _mobileHudVisible = false;
+        StopKabraNativeInfo();
         _mobileJoystick?.ResetDirection();
         _mobileJoystick = null;
         _mobileQuickMenu = null;
