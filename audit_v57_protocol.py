@@ -35,7 +35,7 @@ for asm,typ,pattern,cap in targets:
        print(f"{i+1}: {x}")
     print("MATCH_END",asm)
     if asm == "Kabra.Skins50.Client.dll":
-      for lo,hi in [(3405,3535),(3605,3709),(3900,3960),(3970,4078),(4135,4225)]:
+      for lo,hi in [(3405,3535),(3605,3709),(3770,3828),(3954,3983),(3970,4078),(4135,4225)]:
         print("SOURCE_RANGE_BEGIN",lo,hi)
         for i in range(lo-1,min(hi,len(lines))):
           line=lines[i]
