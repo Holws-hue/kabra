@@ -34,6 +34,7 @@ public static partial class AndroidBridge
     private static (int Index, string Name, int Level, string Class)[] _nativeCharacters =
         Array.Empty<(int, string, int, string)>();
     private static string _nativePage = "login";
+    private static bool _nativeControlsEnabled = true;
 
     private static GradientDrawable NativeBackground(AndroidGameActivity activity, bool primary = false)
     {
@@ -116,6 +117,27 @@ public static partial class AndroidBridge
 
         var menu = new FrameLayout(activity);
         menu.SetBackgroundColor(Color.Rgb(11, 16, 29));
+        // Original Kabra fantasy landscape behind translucent native panels.
+        try
+        {
+            var backdropPath = Path.Combine(Environment.CurrentDirectory,
+                "resources", "gui", "kabra_valle.png");
+            if (File.Exists(backdropPath))
+            {
+                var backdropBitmap = BitmapFactory.DecodeFile(backdropPath);
+                if (backdropBitmap != null)
+                {
+                    var backdrop = new ImageView(activity);
+                    backdrop.SetImageBitmap(backdropBitmap);
+                    backdrop.SetScaleType(ImageView.ScaleType.CenterCrop);
+                    menu.AddView(backdrop, new FrameLayout.LayoutParams(-1, -1));
+                    var shade = new View(activity);
+                    shade.SetBackgroundColor(Color.Argb(151, 8, 11, 25));
+                    menu.AddView(shade, new FrameLayout.LayoutParams(-1, -1));
+                }
+            }
+        }
+        catch (Exception ex) { Report("NATIVE_BACKGROUND_FALLBACK: " + ex.GetType().Name); }
         var main = new LinearLayout(activity)
         {
             Orientation = Orientation.Vertical,
@@ -143,11 +165,9 @@ public static partial class AndroidBridge
             }
             catch (Exception ex) { Report("NATIVE_LOGO_FALLBACK: " + ex.GetType().Name); }
         }
-        var title = NativeText(activity, "KABRA  ONLINE", 17,
+        var title = NativeText(activity, "KABRA  ·  ANDROID", 16,
             Color.Rgb(241, 195, 136), true);
         header.AddView(title, new LinearLayout.LayoutParams(0, Dp(activity, 43), 1f));
-        header.AddView(NativeText(activity, "EDICIÓN ANDROID", 10,
-            Color.Rgb(204, 196, 187)), new LinearLayout.LayoutParams(-2, -2));
         main.AddView(header, new LinearLayout.LayoutParams(-1, Dp(activity, 45)));
 
         var columns = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
@@ -199,9 +219,41 @@ public static partial class AndroidBridge
             Dp(activity, 5), Dp(activity, 6));
         newsScroller.AddView(newsLabel);
         right.AddView(newsScroller, new LinearLayout.LayoutParams(-1, 0, 1f));
-        right.AddView(NativeText(activity,
-            "LOGIN • PERSONAJES • AVENTURA", 10, Color.Rgb(199, 164, 137)),
-            new LinearLayout.LayoutParams(-1, Dp(activity, 25)));
+        var utilityBar = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        var options = NativeButton(activity, "CONFIGURACIÓN");
+        options.Click += (_, _) =>
+        {
+            var dialog = new global::Android.App.AlertDialog.Builder(activity);
+            dialog.SetTitle("Controles Android");
+            dialog.SetMessage("Controles táctiles en pantalla, movimiento a la izquierda " +
+                "y acciones a la derecha. También podés tocar directamente el mundo.");
+            dialog.SetPositiveButton("Mostrar", (_, _) =>
+            {
+                _nativeControlsEnabled = true;
+                UpdateNativeKabraUi(false);
+            });
+            dialog.SetNeutralButton("Ocultar", (_, _) =>
+            {
+                _nativeControlsEnabled = false;
+            });
+            dialog.SetNegativeButton("Cerrar", (_, _) => { });
+            dialog.Show();
+        };
+        utilityBar.AddView(options, new LinearLayout.LayoutParams(0, Dp(activity, 30), 1f));
+        var exit = NativeButton(activity, "SALIR");
+        exit.Click += (_, _) =>
+        {
+            var dialog = new global::Android.App.AlertDialog.Builder(activity);
+            dialog.SetTitle("Salir de Kabra Online");
+            dialog.SetMessage("¿Querés cerrar el juego?");
+            dialog.SetPositiveButton("Salir", (_, _) => activity.Finish());
+            dialog.SetNegativeButton("Seguir jugando", (_, _) => { });
+            dialog.Show();
+        };
+        var exitParams = new LinearLayout.LayoutParams(0, Dp(activity, 30), .45f);
+        exitParams.LeftMargin = Dp(activity, 5);
+        utilityBar.AddView(exit, exitParams);
+        right.AddView(utilityBar, new LinearLayout.LayoutParams(-1, Dp(activity, 30)));
 
         columns.AddView(left, new LinearLayout.LayoutParams(0, -1, 1.05f));
         columns.AddView(spacer, new LinearLayout.LayoutParams(Dp(activity, 7), 1));
@@ -560,7 +612,7 @@ public static partial class AndroidBridge
             if (_nativeMenuLayer != null)
                 _nativeMenuLayer.Visibility = inGame ? ViewStates.Gone : ViewStates.Visible;
             if (_nativeGameLayer != null)
-                _nativeGameLayer.Visibility = inGame ? ViewStates.Visible : ViewStates.Gone;
+                _nativeGameLayer.Visibility = inGame && _nativeControlsEnabled ? ViewStates.Visible : ViewStates.Gone;
         });
     }
 
