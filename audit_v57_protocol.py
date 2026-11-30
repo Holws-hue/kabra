@@ -26,7 +26,7 @@ for asm,typ,pattern,cap in targets:
        typ=next((x for x in classes if x.endswith(".Exploration")),classes[0])
     out=subprocess.run([tool,"-t",typ,str(dll)],capture_output=True,text=True,timeout=60)
     if out.returncode:print("FAIL",asm,typ,out.stderr[-700:]);continue
-    lines=out.stdout.splitlines();reg=re.compile(pattern,re.I)
+    lines=out.stdout.splitlines();reg=re.compile(pattern.replace("\\\\", "\\"),re.I)
     hits=[i for i,x in enumerate(lines) if reg.search(x)]
     print("MATCH_BEGIN",asm,typ,"linecount",len(lines),"HITS",len(hits))
     for i in hits[:cap]:
