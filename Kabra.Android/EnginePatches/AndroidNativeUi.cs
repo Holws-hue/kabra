@@ -76,7 +76,6 @@ public static partial class AndroidBridge
         button.Background = NativeBackground(activity, primary);
         button.SetPadding(Dp(activity, 7), 0, Dp(activity, 7), 0);
         button.SetMinHeight(0);
-        button.MinimumHeight = 0;
         return button;
     }
 
