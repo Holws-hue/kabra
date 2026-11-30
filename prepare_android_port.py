@@ -574,6 +574,16 @@ internal sealed class AndroidLocalFontContentManager : ContentManager
         var safeName = Path.GetFileName(assetName);
         var fileName = Path.Combine(_fontDirectory, safeName + ".xnb");
         if (!File.Exists(fileName))
+        {
+            // Android filesystem is case-sensitive: Onyx_10.xnb and
+            // onyx_10.xnb are different names (unlike Windows).
+            fileName = Directory.EnumerateFiles(_fontDirectory, "*.xnb")
+                .FirstOrDefault(f => string.Equals(
+                    Path.GetFileNameWithoutExtension(f), safeName,
+                    StringComparison.OrdinalIgnoreCase))
+                ?? fileName;
+        }
+        if (!File.Exists(fileName))
             throw new FileNotFoundException("ANDROID_FONT_XNB_NOT_FOUND: " + safeName);
         return File.OpenRead(fileName);
     }
@@ -874,6 +884,7 @@ replace_once(packet_handler, 'var entity = new Resource(packet.EntityId, packet)
 for name, dest in [
     ("AndroidBridge.cs", root / "Intersect.Client.Core" / "Core" / "AndroidBridge.cs"),
     ("AndroidMobileHud.cs", root / "Intersect.Client.Core" / "Core" / "AndroidMobileHud.cs"),
+    ("AndroidHudVitals.cs", root / "Intersect.Client.Core" / "Core" / "AndroidHudVitals.cs"),
     ("AndroidNativeUi.cs", root / "Intersect.Client.Core" / "Core" / "AndroidNativeUi.cs"),
     ("AndroidTouchInput.cs", root / "Intersect.Client.Core" / "MonoGame" / "Input" / "AndroidTouchInput.cs"),
     ("AndroidGlobalAliases.cs", root / "Intersect.Client.Core" / "Core" / "AndroidGlobalAliases.cs"),
