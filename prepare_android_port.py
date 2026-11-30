@@ -936,6 +936,26 @@ for sprite, indent in (("texture", 16), ("paperdollTex", 8)):
 {draw}
 #endif""")
 
+player_src = root / "Intersect.Client.Core" / "Entities" / "Player.cs"
+replace_once(player_src, "            HandleInput();",
+    """            HandleInput();
+#if ANDROID
+            AndroidBridge.KabraApplyWaterInput(this);
+#endif""")
+replace_once(player_src, "        var enableCrossingDiagonalBlocks = Options.Instance.Map.EnableCrossingDiagonalBlocks;",
+    """        var enableCrossingDiagonalBlocks = Options.Instance.Map.EnableCrossingDiagonalBlocks;
+        int KabraCheckMovement(Point tile, ref IEntity? occupant)
+        {
+#if ANDROID
+            return AndroidBridge.KabraEvaluateWaterMove(this, tile, ref occupant);
+#else
+            return IsTileBlocked(tile, Z, MapId, ref occupant);
+#endif
+        }""")
+for tile in ("target", "componentTarget"):
+    replace_once(player_src, f"IsTileBlocked({tile}, Z, MapId, ref blockedBy)",
+                 f"KabraCheckMovement({tile}, ref blockedBy)")
+
 # Map the unmodified core's assembly access via a bridge inside Client.Core.
 for name, dest in [
     ("AndroidBridge.cs", root / "Intersect.Client.Core" / "Core" / "AndroidBridge.cs"),

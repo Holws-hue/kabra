@@ -376,9 +376,10 @@ public static partial class AndroidBridge
                             return true;
                     }
                 }
-                if (!body.TryGetProperty("equipped", out var panelId) ||
-                    !panelId.TryGetInt32(out var equippedPanel) ||
-                    !panels.Contains(equippedPanel)) return true;
+                int equippedPanel = 0;
+                if (body.TryGetProperty("equipped", out var panelId) &&
+                    (!panelId.TryGetInt32(out equippedPanel) || !panels.Contains(equippedPanel)))
+                    return true;
                 int equippedTheme = 100;
                 if (body.TryGetProperty("theme", out var themeId))
                 {

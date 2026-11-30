@@ -250,7 +250,8 @@ public static partial class AndroidBridge
             {
                 _kabraChatMessages.Text = snapshot.Chat;
                 var scroll = _kabraChatScroll;
-                scroll?.Post(() => scroll?.FullScroll(FocusSearchDirection.Down));
+                var chat = _kabraChatMessages;
+                scroll?.Post(() => scroll.ScrollTo(0, Math.Max(0, chat.Height - scroll.Height)));
             }
             _kabraRadarMapLabel!.Text = snapshot.Map;
             _kabraLastMapName = snapshot.Map;

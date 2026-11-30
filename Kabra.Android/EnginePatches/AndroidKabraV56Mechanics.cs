@@ -1,5 +1,10 @@
 using System;
 using System.Globalization;
+using System.IO;
+using System.Collections.Generic;
+using System.Text.Json;
+using Intersect.Client.Framework.Entities;
+using Intersect.Client.Maps;
 using Intersect.Client.General;
 using Microsoft.Xna.Framework;
 using Intersect.Client.Networking;
@@ -44,6 +49,12 @@ public static partial class AndroidBridge
     private static int _kabraSwimReadyTries;
     private static long _kabraWetSince;
     private static long _kabraDrySince;
+    private static long _kabraWaterMoveUntil;
+    private static Direction _kabraWaterDirection;
+    private static long _kabraDiveAt, _kabraClimbAt;
+    private static bool _kabraWasWet;
+    private sealed record WaterMap(int Revision, HashSet<(int X, int Y)> Tiles);
+    private static readonly Lazy<Dictionary<Guid, WaterMap>> KabraWaterMaps = new(KabraReadWaterMaps);
 
     public readonly record struct KabraServerSnapshot(
         int Stamina, int MaxStamina, bool Running, bool Exhausted,
@@ -97,7 +108,21 @@ public static partial class AndroidBridge
             _kabraJumpNext = now + 1000;
             lock (KabraProtocolGate)
             {
-                if (KabraIsSwimming(now)) return;
+                var direction = me.MoveDir == Direction.None ? me.Dir : me.MoveDir;
+                var swimming = KabraIsWater(me.MapId, me.X, me.Y, me.Z);
+                if (KabraResolveWaterTarget(me, new global::Intersect.Point(me.X, me.Y)
+                    + direction.GetDeltaPoint(), out var targetMap, out var x, out var y)
+                    && direction is Direction.Up or Direction.Down or Direction.Left or Direction.Right)
+                {
+                    var wetAhead = KabraIsWater(targetMap, x, y, me.Z);
+                    if (swimming != wetAhead)
+                    {
+                        _kabraWaterDirection = direction;
+                        _kabraWaterMoveUntil = now + 280;
+                        return;
+                    }
+                }
+                if (swimming) return;
                 if (KabraSendChatCommand("/kabra-swim63 jump"))
                     _kabraJumpRequestedAt = now;
             }
@@ -134,6 +159,9 @@ public static partial class AndroidBridge
         _kabraSwimNextReady = 0;
         _kabraSwimReadyTries = 0;
         _kabraWetSince = _kabraDrySince = 0;
+        _kabraWaterMoveUntil = _kabraDiveAt = _kabraClimbAt = 0;
+        _kabraWaterDirection = Direction.None;
+        _kabraWasWet = false;
     }
 
     private static bool KabraSendChatCommand(string text)
@@ -177,12 +205,19 @@ public static partial class AndroidBridge
                 KabraClearProtocol();
                 _kabraProtocolOwner = me.Id;
             }
+            var wet = KabraIsWater(me.MapId, me.X, me.Y, me.Z);
+            if (wet != _kabraWasWet)
+            {
+                _kabraWasWet = wet;
+                if (wet) _kabraWetSince = now;
+                else _kabraDrySince = now;
+            }
             if (now < _kabraProtocolNextTick) return;
             _kabraProtocolNextTick = now + 50;
 
-            if (!Globals.ConnectionLost && _kabraSwimReadyTries < 2 && now >= _kabraSwimNextReady)
+            if (!Globals.ConnectionLost && _kabraOxygenAt == 0 && _kabraSwimReadyTries < 2 && now >= _kabraSwimNextReady)
             {
-                _kabraSwimNextReady = now + 1800;
+                _kabraSwimNextReady = now + 3000;
                 if (KabraSendChatCommand("/kabra-swim63 ready"))
                     _kabraSwimReadyTries++;
             }
@@ -230,15 +265,114 @@ public static partial class AndroidBridge
         {
             if (normal <= 0 || entity != Globals.Me || entity.Id != _kabraProtocolOwner)
                 return normal;
-            if (KabraIsSwimming(Environment.TickCount64)) return normal * 1.55f;
+            if (KabraIsWater(entity.MapId, entity.X, entity.Y, entity.Z)) return normal * 1.55f;
             if (_kabraRunAccepted > 0 && _kabraRunRequested)
                 return normal * (_kabraRunAccepted >= 2 ? 0.75f : 0.8f);
             return normal;
         }
     }
 
-    private static bool KabraIsSwimming(long now) =>
-        _kabraOxygenUsed >= 0 && _kabraOxygenAt > 0 && now - _kabraOxygenAt <= 4000;
+    private static Dictionary<Guid, WaterMap> KabraReadWaterMaps()
+    {
+        var result = new Dictionary<Guid, WaterMap>();
+        try
+        {
+            var file = new FileInfo(Path.Combine(Environment.CurrentDirectory, "resources", "kabra-water.json"));
+            if (!file.Exists || file.Length > 8000000) return result;
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(file.FullName));
+            var root = doc.RootElement;
+            if (root.GetProperty("version").GetInt32() != 1) return result;
+            var revisions = root.GetProperty("revisions");
+            foreach (var map in root.GetProperty("maps").EnumerateObject())
+            {
+                var id = Guid.ParseExact(map.Name, "D");
+                var revision = revisions.GetProperty(map.Name).GetInt32();
+                var tiles = new HashSet<(int X, int Y)>();
+                foreach (var tile in map.Value.EnumerateArray())
+                {
+                    if (tile.ValueKind != JsonValueKind.Array || tile.GetArrayLength() != 2)
+                        throw new JsonException("Invalid water coordinate.");
+                    var x = tile[0].GetInt32();
+                    var y = tile[1].GetInt32();
+                    if (x is < 0 or > 255 || y is < 0 or > 255)
+                        throw new JsonException("Invalid water coordinate.");
+                    tiles.Add((x, y));
+                }
+                result.Add(id, new WaterMap(revision, tiles));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            JsonException or FormatException or ArgumentException or KeyNotFoundException or InvalidOperationException)
+        {
+            result.Clear();
+            Report("KABRA_V58_WATER_CONFIG_INVALID: " + ex.GetType().Name);
+        }
+        return result;
+    }
+
+    private static bool KabraIsWater(Guid map, int x, int y, int z)
+    {
+        if (z != 0 || !KabraWaterMaps.Value.TryGetValue(map, out var water)
+            || !water.Tiles.Contains((x, y))) return false;
+        var instance = MapInstance.Get(map);
+        var tiles = instance?.Attributes;
+        return instance?.Revision == water.Revision && tiles != null
+            && (uint)x < tiles.GetLength(0) && (uint)y < tiles.GetLength(1)
+            && tiles[x, y]?.Type == MapAttributeType.Blocked;
+    }
+
+    private static bool KabraResolveWaterTarget(Player player, global::Intersect.Point target,
+        out Guid map, out int x, out int y)
+    {
+        map = player.MapId;
+        x = target.X;
+        y = target.Y;
+        var instance = MapInstance.Get(map);
+        var grid = Globals.MapGrid;
+        if (instance?.Attributes == null || grid == null) return false;
+        var width = instance.Attributes.GetLength(0);
+        var height = instance.Attributes.GetLength(1);
+        if (width == 0 || height == 0 || x < -1 || x > width || y < -1 || y > height) return false;
+        if ((uint)x < width && (uint)y < height) return true;
+        var gx = instance.GridX + (x < 0 ? -1 : x >= width ? 1 : 0);
+        var gy = instance.GridY + (y < 0 ? -1 : y >= height ? 1 : 0);
+        if ((uint)gx >= grid.GetLength(0) || (uint)gy >= grid.GetLength(1)) return false;
+        x = (x + width) % width;
+        y = (y + height) % height;
+        map = grid[gx, gy];
+        return map != Guid.Empty;
+    }
+
+    public static void KabraApplyWaterInput(Player player)
+    {
+        if (!player.IsMoving && player.MoveDir == Direction.None &&
+            Environment.TickCount64 <= _kabraWaterMoveUntil)
+            player.MoveDir = _kabraWaterDirection;
+    }
+
+    public static int KabraEvaluateWaterMove(Player player, global::Intersect.Point target, ref IEntity? blockedBy)
+    {
+        var ordinary = player.IsTileBlocked(target, player.Z, player.MapId, ref blockedBy);
+        if (player != Globals.Me || player.Z != 0 ||
+            !KabraResolveWaterTarget(player, target, out var map, out var x, out var y))
+            return ordinary;
+        var wet = KabraIsWater(player.MapId, player.X, player.Y, player.Z);
+        var targetWet = KabraIsWater(map, x, y, player.Z);
+        if (!wet && !targetWet) return ordinary;
+        var dx = target.X - player.X;
+        var dy = target.Y - player.Y;
+        if (Math.Abs(dx) + Math.Abs(dy) != 1)
+            return wet && ordinary == -1 ? -2 : ordinary;
+        if (targetWet ? ordinary != -2 : ordinary != -1) return ordinary;
+        if (wet == targetWet) return -1;
+        var now = Environment.TickCount64;
+        if (now > _kabraWaterMoveUntil ||
+            _kabraWaterDirection.GetDeltaPoint() != new global::Intersect.Point(dx, dy)) return -2;
+        _kabraWaterMoveUntil = 0;
+        if (targetWet) _kabraDiveAt = now;
+        else _kabraClimbAt = now;
+        return -1;
+    }
 
     public static void KabraAdjustPlayerSprite(Entity entity, ref global::Intersect.Client.Framework.GenericClasses.FloatRect source,
         ref global::Intersect.Client.Framework.GenericClasses.FloatRect destination)
@@ -249,10 +383,15 @@ public static partial class AndroidBridge
         {
             if (entity.Id != _kabraProtocolOwner || source.Height <= 0 || destination.Height <= 0) return;
             var now = Environment.TickCount64;
-            var swimming = KabraIsSwimming(now);
+            var swimming = KabraIsWater(entity.MapId, entity.X, entity.Y, entity.Z);
             var depth = swimming ? Math.Clamp((now - _kabraWetSince) / 190f, 0f, 1f)
                 : _kabraDrySince > 0 ? 1f - Math.Clamp((now - _kabraDrySince) / 230f, 0f, 1f) : 0f;
-            if (depth > 0)
+            var diveDuration = 380f;
+            if (swimming && _kabraDiveAt > 0 && now - _kabraDiveAt < diveDuration)
+                destination.Y -= 18f * MathF.Sin((now - _kabraDiveAt) / diveDuration * MathF.PI);
+            else if (!swimming && _kabraClimbAt > 0 && now - _kabraClimbAt < 410)
+                destination.Y -= 11f * MathF.Sin((now - _kabraClimbAt) / 410f * MathF.PI);
+            else if (depth > 0)
             {
                 var height = Math.Clamp(MathF.Round(source.Height * (1f - 0.58f * depth)), 1f, source.Height);
                 var fraction = height / source.Height;
@@ -384,7 +523,7 @@ public static partial class AndroidBridge
                 if (message == header + "J:1" || message == header + "J:0")
                 {
                     if (_kabraJumpRequestedAt > 0 && now - _kabraJumpRequestedAt < 2500
-                        && message == header + "J:1" && !KabraIsSwimming(now))
+                        && message == header + "J:1" && !KabraIsWater(me.MapId, me.X, me.Y, me.Z))
                         _kabraJumpAcceptedAt = now;
                     _kabraJumpRequestedAt = 0;
                 }
@@ -394,17 +533,6 @@ public static partial class AndroidBridge
                     && oxygenUsed >= -1 && oxygenUsed <= 12000
                     && (header + "S:" + oxygenUsed.ToString(CultureInfo.InvariantCulture)) == message)
                 {
-                    var wasSwimming = KabraIsSwimming(now);
-                    if (oxygenUsed >= 0 && !wasSwimming)
-                    {
-                        _kabraWetSince = now;
-                        _kabraDrySince = 0;
-                        _kabraJumpAcceptedAt = 0;
-                    }
-                    else if (oxygenUsed < 0 && wasSwimming)
-                    {
-                        _kabraDrySince = now;
-                    }
                     _kabraOxygenUsed = oxygenUsed;
                     _kabraOxygenAt = now;
                 }

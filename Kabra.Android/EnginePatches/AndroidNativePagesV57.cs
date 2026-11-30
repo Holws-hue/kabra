@@ -381,7 +381,8 @@ public static partial class AndroidBridge
     {
         _kabraSkinsDialog?.Dismiss();
         _kabraSkinTheme = theme;
-        _kabraSkinIndex = 0;
+        var wallet = KabraGetWalletSnapshot();
+        _kabraSkinIndex = theme ? Math.Max(0, wallet.EquippedTheme - 100) : wallet.EquippedPanel;
         var root = KabraPanel(activity);
         var title = KabraText(activity,
             "VESTUARIO · DISEÑOS DE FICHA Y OBJETIVO", 14, true);
@@ -473,8 +474,10 @@ public static partial class AndroidBridge
         var close = NativeButton(activity, "CERRAR VESTUARIO");
         close.Click += (_, _) => _kabraSkinsDialog?.Dismiss();
         root.AddView(close, new LinearLayout.LayoutParams(-1, Dp(activity, 34)));
+        var scroll = new ScrollView(activity) { FillViewport = false };
+        scroll.AddView(root);
         _kabraSkinsDialog = new global::Android.App.AlertDialog.Builder(activity)
-            .SetView(root).Create();
+            .SetView(scroll).Create();
         _kabraSkinsDialog.Show();
         _kabraSkinsDialog.Window?.SetLayout(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
@@ -502,7 +505,7 @@ public static partial class AndroidBridge
 
     private static void KabraPaintSkinShop()
     {
-        if (_kabraSkinsDialog == null || _kabraSkinTitle == null) return;
+        if (_kabraSkinsDialog?.IsShowing != true || _kabraSkinTitle == null) return;
         var catalog = _kabraSkinTheme ? KabraThemeCatalog : KabraPanelCatalog;
         var skin = catalog[Math.Clamp(_kabraSkinIndex, 0, catalog.Length - 1)];
         var wallet = KabraGetWalletSnapshot();
@@ -528,9 +531,10 @@ public static partial class AndroidBridge
                 $"BR {WalletAmount(wallet.Bronze)} · PL {WalletAmount(wallet.Silver)} · OR {WalletAmount(wallet.Gold)}" :
                 "MONEDERO · esperando confirmación del servidor";
         if (_kabraSkinStatus != null)
-            _kabraSkinStatus.Text = (owned ? "COMPRADO" : "NO COMPRADO") +
-                (skin.Id == equipped ? " · EQUIPADO" : "") +
-                " · " + wallet.Status;
+            _kabraSkinStatus.Text = wallet.Ready
+                ? (owned ? "Disponible" : "Sin comprar") +
+                    (skin.Id == equipped ? " · Equipado" : "") + " · " + wallet.Status
+                : wallet.Status;
         bool available = wallet.Ready && !wallet.Locked && !wallet.Waiting &&
             Globals.Me?.Level >= 10;
         if (_kabraSkinBuy != null)
