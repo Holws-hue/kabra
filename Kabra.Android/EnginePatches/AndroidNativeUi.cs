@@ -271,7 +271,7 @@ public static partial class AndroidBridge
         _nativeMenuLayer = menu;
 
         // Floating controls: only the buttons receive touches, the center stays free.
-        _nativeGameLayer = CreateNativeGameHud(activity);
+        _nativeGameLayer = CreateKabraTouchHud(activity);
         frame.AddView(_nativeGameLayer, new FrameLayout.LayoutParams(-1, -1));
         _nativeGameLayer.Visibility = ViewStates.Gone;
         NativeBuildForm();
@@ -642,6 +642,7 @@ public static partial class AndroidBridge
         _nativeActivity = null;
         _nativeMenuLayer = null;
         _nativeGameLayer = null;
+        StopKabraMobileHud();
         _nativeForm = null;
         _nativeFeedback = null;
         _nativeUser = null;
