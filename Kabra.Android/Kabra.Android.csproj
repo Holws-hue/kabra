@@ -4,9 +4,9 @@
     <OutputType>Exe</OutputType>
     <!-- Separate test package: Android can install it alongside the
          older app signed with a different ephemeral CI certificate. -->
-    <ApplicationId>com.kabra.online2d.uiv60</ApplicationId>
-    <ApplicationVersion>60</ApplicationVersion>
-    <ApplicationDisplayVersion>0.60.0</ApplicationDisplayVersion>
+    <ApplicationId>com.kabra.online2d.uiv601</ApplicationId>
+    <ApplicationVersion>601</ApplicationVersion>
+    <ApplicationDisplayVersion>0.60.1</ApplicationDisplayVersion>
     <ApplicationTitle>KabraGames</ApplicationTitle>
     <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
     <AndroidSupportedAbis>arm64-v8a</AndroidSupportedAbis>
@@ -27,7 +27,7 @@
   <ItemGroup>
     <PackageReference Include="MonoGame.Framework.Android" Version="3.8.1.303" />
     <ProjectReference Include="../engine/Intersect.Client.Core/Intersect.Client.Core.csproj" AdditionalProperties="KabraAndroidPort=true" />
-    <!-- Assets staged by CI from Kabra resources; Android uses fixed DDNS 523.ddns.net:55400. -->
+    <!-- Assets staged by CI from Kabra resources; Android uses fixed DDNS 523.ddns.net:55410. -->
     <AndroidAsset Include="Assets/resources/**/*">
       <Link>resources/%(RecursiveDir)%(Filename)%(Extension)</Link>
     </AndroidAsset>

@@ -14,7 +14,7 @@ namespace Kabra.Android;
 /// Server selection screen supporting LAN IPv4 and public DNS endpoints.
 /// Assets are extracted asynchronously so users see progress instead of a frozen button.
 /// </summary>
-[Activity(Label = "KabraGames V60", MainLauncher = true,
+[Activity(Label = "KabraGames V60.1", MainLauncher = true,
     ScreenOrientation = ScreenOrientation.Landscape,
     ConfigurationChanges = ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden |
                            ConfigChanges.Orientation | ConfigChanges.ScreenSize)]
@@ -23,7 +23,7 @@ public sealed class MainActivity : AndroidGameActivity
     private const string PrefsFile = "kabra_lan";
     private const string AssetMarker = ".kabra-assets-ready-v60-ui";
     private const string FixedHost = "523.ddns.net";
-    private const ushort FixedPort = 55400;
+    private const ushort FixedPort = 55410;
     private global::Android.Widget.EditText? _host;
     private global::Android.Widget.EditText? _port;
     private global::Android.Widget.TextView? _message;
@@ -153,42 +153,7 @@ public sealed class MainActivity : AndroidGameActivity
         _message.SetMaxLines(3);
         root.AddView(_message);
 
-        // Preserve diagnostics if the surface fails to render after startup.
-        var logs = new global::Android.Widget.TextView(this)
-        {
-            Text = "VER / COPIAR REGISTRO",
-            TextSize = 12,
-            Gravity = GravityFlags.Center,
-            Clickable = true
-        };
-        logs.SetTextColor(global::Android.Graphics.Color.LightGray);
-        logs.SetPadding(Dp(8), Dp(5), Dp(8), Dp(5));
-        logs.Click += (_, _) =>
-        {
-            var report = Intersect.Client.Core.AndroidBridge.GetDiagnosticReport();
-            var dialog = new global::Android.App.AlertDialog.Builder(this);
-            dialog.SetTitle("KabraGames - diagnostico");
-            dialog.SetMessage(report);
-            dialog.SetPositiveButton("COPIAR", (_, _) => CopyDiagnostic(report));
-            dialog.SetNegativeButton("CERRAR", (_, _) => { });
-            dialog.Show();
-        };
-        root.AddView(logs);
         SetContentView(root);
-    }
-
-    private void CopyDiagnostic(string contents)
-    {
-        try
-        {
-            var clipboard = GetSystemService(ClipboardService)
-                as global::Android.Content.ClipboardManager
-                ?? throw new InvalidOperationException("CLIPBOARD_UNAVAILABLE");
-            clipboard.PrimaryClip = global::Android.Content.ClipData.NewPlainText(
-                "Kabra Android diagnostico", contents);
-            ShowStatus("Registro copiado. Pegalo en ChatGPT para revisar el cierre.");
-        }
-        catch (Exception ex) { ShowStatus("No se pudo copiar: " + ex.Message, true); }
     }
 
     private void ShowStatus(string message, bool isError = false)
@@ -224,7 +189,7 @@ public sealed class MainActivity : AndroidGameActivity
             Directory.CreateDirectory(root);
             Intersect.Client.Core.AndroidBridge.BeginDiagnostics(root);
             Intersect.Client.Core.AndroidBridge.Report("KABRA_ANDROID_V60_GAMEPLAY_READY");
-            Intersect.Client.Core.AndroidBridge.Report("KABRAGAMES_ANDROID_FIXED_DDNS_55400");
+            Intersect.Client.Core.AndroidBridge.Report("KABRAGAMES_ANDROID_SERVER_PROFILE_READY");
             Intersect.Client.Core.AndroidBridge.Report("ANDROID_DEVICE_INFO: " +
                 global::Android.OS.Build.Manufacturer + " " +
                 global::Android.OS.Build.Model + " API=" +
@@ -256,10 +221,10 @@ public sealed class MainActivity : AndroidGameActivity
             // Give Android a UI frame to paint the status before starting MonoGame.
             await Task.Delay(100);
             Intersect.Client.Core.AndroidBridge.StageChanged = stage =>
-                RunOnUiThread(() => ShowStatus("Arranque Intersect: " + stage));
+                RunOnUiThread(() => ShowStatus("Iniciando Kabra Online..."));
             await Intersect.Client.Core.AndroidBridge.StartAsync(
                 this, root,
-                stage => RunOnUiThread(() => ShowStatus("Arranque: " + stage))
+                _ => RunOnUiThread(() => ShowStatus("Iniciando Kabra Online..."))
             );
             // Android MonoGame Run returns asynchronously: the game view must remain active.
             if (!Intersect.Client.Core.AndroidBridge.ViewAttached)
@@ -273,7 +238,7 @@ public sealed class MainActivity : AndroidGameActivity
         {
             global::Android.Util.Log.Error("KabraLAN", ex.ToString());
             Intersect.Client.Core.AndroidBridge.ReportFatal("SERVER_START_FAILED", ex);
-            ShowStatus("No se pudo iniciar Kabra: " + ex.GetType().Name + ": " + ex.Message, true);
+            ShowStatus("No se pudo iniciar Kabra. Volvé a abrir el juego.", true);
             SetBusy(false);
         }
     }
@@ -297,12 +262,7 @@ public sealed class MainActivity : AndroidGameActivity
                     if (IsFinishing || IsDestroyed) return;
                     var dialog = new global::Android.App.AlertDialog.Builder(this);
                     dialog.SetTitle("Kabra: no se pudo mostrar el juego");
-                    dialog.SetMessage("La vista de Android se inicio pero aun no mostro " +
-                        "un fotograma del RPG.\n" + lastStatus +
-                        "\nCopia el registro para revisar " +
-                        "donde se detuvo el motor.");
-                    dialog.SetPositiveButton("COPIAR REGISTROS", (_, _) =>
-                        CopyDiagnostic(Intersect.Client.Core.AndroidBridge.GetDiagnosticReport()));
+                    dialog.SetMessage("No se pudo cargar la vista del juego. Volvé a abrir Kabra.");
                     dialog.SetNegativeButton("CERRAR", (_, _) => { });
                     dialog.Show();
                 }

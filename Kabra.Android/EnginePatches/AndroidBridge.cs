@@ -300,33 +300,11 @@ public static partial class AndroidBridge
             global::Android.Views.ViewGroup.LayoutParams.MatchParent,
             global::Android.Views.ViewGroup.LayoutParams.MatchParent));
 
-        // Small log control: the former diagnostic panel obscured the desktop menu.
-        var panel = new global::Android.Widget.LinearLayout(activity)
-        {
-            Orientation = global::Android.Widget.Orientation.Vertical
-        };
         var status = new global::Android.Widget.TextView(activity)
         {
             Text = "",
             Visibility = ViewStates.Gone
         };
-        var diagnostics = new global::Android.Widget.Button(activity)
-        {
-            Text = "LOG",
-            TextSize = 11
-        };
-        diagnostics.SetTextColor(global::Android.Graphics.Color.White);
-        diagnostics.SetBackgroundColor(global::Android.Graphics.Color.Argb(145, 0, 0, 0));
-        diagnostics.Click += (_, _) => ShowDiagnostics(activity);
-        panel.AddView(diagnostics, new global::Android.Widget.LinearLayout.LayoutParams(
-            Dp(activity, 54), Dp(activity, 40)));
-        var logAnchor = new global::Android.Widget.FrameLayout.LayoutParams(
-            Dp(activity, 72), Dp(activity, 45),
-            global::Android.Views.GravityFlags.Top | global::Android.Views.GravityFlags.Right);
-        logAnchor.TopMargin = Dp(activity, 176);
-        logAnchor.RightMargin = Dp(activity, 7);
-        frame.AddView(panel, logAnchor);
-
         // Compact landscape HUD. It is only shown after the real Intersect
         // game enters GameStates.InGame, never over the login or selection UI.
         var mobileControls = CreateMobileControls(activity);
@@ -338,7 +316,6 @@ public static partial class AndroidBridge
         // Keep original GWEN menu and HUD unobstructed. Optional native controls are hidden.
         mobileControls.Visibility = ViewStates.Gone;
         InstallNativeKabraUi(activity, frame);
-        panel.BringToFront();
         activity.SetContentView(frame);
         lock (Sync)
         {
@@ -604,32 +581,6 @@ public static partial class AndroidBridge
             if (_chatControl != null) _chatControl.Visibility = inGame ? ViewStates.Visible : ViewStates.Gone;
         });
         Report(inGame ? "ANDROID_TOUCH_CONTROLS_GAME_MODE" : "ANDROID_TOUCH_CONTROLS_MENU_MODE");
-    }
-
-    private static void ShowDiagnostics(AndroidGameActivity activity)
-    {
-        try
-        {
-            var details = GetDiagnosticReport();
-            var builder = new global::Android.App.AlertDialog.Builder(activity);
-            builder.SetTitle("Kabra Android - registro");
-            builder.SetMessage(details);
-            builder.SetPositiveButton("COPIAR", (_, _) =>
-            {
-                var clipboard = activity.GetSystemService(global::Android.Content.Context.ClipboardService)
-                    as global::Android.Content.ClipboardManager;
-                if (clipboard == null) return;
-                clipboard.PrimaryClip = global::Android.Content.ClipData.NewPlainText(
-                    "Kabra Android log", details);
-                global::Android.Util.Log.Info("KabraBootstrap", "Boot report copied to clipboard");
-            });
-            builder.SetNegativeButton("CERRAR", (_, _) => { });
-            builder.Show();
-        }
-        catch (Exception ex)
-        {
-            Persist("ANDROID_DIAGNOSTIC_OVERLAY_FAILED: " + ex);
-        }
     }
 
     /// <summary>
