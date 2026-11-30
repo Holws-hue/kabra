@@ -44,12 +44,38 @@ public static partial class AndroidBridge
         int SleepMode, int Energy, int SleepProgress,
         bool Ill, int OxygenUsed, long SampleAgeMs);
 
+    private static global::Android.Widget.Button KabraRunButton(AndroidGameActivity activity)
+    {
+        var button = NativeButton(activity, "CORRER");
+        button.TextSize = 11;
+        button.ContentDescription = "Correr utilizando el protocolo auténtico de Kabra";
+        button.Touch += (_, e) =>
+        {
+            if (e.Event == null) return;
+            switch (e.Event.ActionMasked)
+            {
+                case global::Android.Views.MotionEventActions.Down:
+                    KabraSetRunPressed(true);
+                    button.PerformHapticFeedback(global::Android.Views.FeedbackConstants.VirtualKey);
+                    button.Alpha = .75f;
+                    button.Animate()?.ScaleX(.94f)?.ScaleY(.94f)?.SetDuration(75)?.Start();
+                    break;
+                case global::Android.Views.MotionEventActions.Up:
+                case global::Android.Views.MotionEventActions.Cancel:
+                    KabraSetRunPressed(false);
+                    button.Alpha = 1f;
+                    button.Animate()?.ScaleX(1f)?.ScaleY(1f)?.SetDuration(90)?.Start();
+                    break;
+            }
+            e.Handled = true;
+        };
+        return button;
+    }
+
     public static void KabraSetRunPressed(bool pressed)
     {
-        // Called by real Android native button down/up/cancel, not a fake J key.
+        // Direct native control state, not a simulated Windows keyboard key.
         _kabraNativeRunHeld = pressed;
-        if (!pressed) Intersect.Client.MonoGame.Input.AndroidTouchInput.SetVirtualKey(
-            Microsoft.Xna.Framework.Input.Keys.J, false);
     }
 
     private static void KabraClearProtocol()
