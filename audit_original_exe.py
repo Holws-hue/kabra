@@ -91,14 +91,21 @@ else:
     print("EXE_DIRECT_MANAGED", flush=True)
 print("ASSEMBLY_INSPECTION_BEGIN", flush=True)
 counts = 0
-for a in assemblies:
-    if a.stat().st_size > 90_000_000:
-        continue
+priority = [
+    "Kabra.Survival68.Client.dll", "Kabra.Motion.Client.dll",
+    "Kabra.Movement.Smooth.dll", "Kabra.Swim.Client.dll",
+    "Kabra.Controls.V36.dll", "Kabra.Input.V37.dll",
+    "Kabra.Hud.Layout.dll", "Kabra.Hud36.Client.dll",
+    "Kabra.Minimap49.Client.dll", "Kabra.MobileCast.Client.dll",
+    "Intersect Client Core.dll", "Intersect Client.dll",
+]
+lookup = {p.name: p for p in assemblies}
+for file_name in priority:
+    a = lookup.get(file_name)
+    if not a: continue
     info = describe_assembly(a)
-    if info.get("managed") and (info["matching_types"] or info["matching_methods"]
-                                or "kabra" in a.name.lower() or "intersect" in a.name.lower()):
-        print("ASSEMBLY_METADATA",json.dumps(info,ensure_ascii=False),flush=True)
-        counts += 1
-        if counts >= 30: break
+    print("TARGET_ASSEMBLY_METADATA",json.dumps(info,ensure_ascii=False),flush=True)
+    counts += 1
+print("TARGET_MODULES_FOUND", counts, flush=True)
 print("ASSEMBLY_MATCHING_COUNT",counts,flush=True)
 print("KABRA_BINARY_AUDIT_END", flush=True)
