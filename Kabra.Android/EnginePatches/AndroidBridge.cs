@@ -572,6 +572,7 @@ public static partial class AndroidBridge
 
     public static void UpdateMobileControls(bool inGame)
     {
+        KabraTickProtocol(inGame);
         if (inGame) { RefreshKabraMobileHud(); RefreshKabraNativeInfo(); }
         AndroidGameActivity? activity;
         global::Android.Widget.LinearLayout? panel;
