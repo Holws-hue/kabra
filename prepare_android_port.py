@@ -608,12 +608,21 @@ replace_once(game_ui,'    //Chatbox\n    public void SetChatboxText(string msg)'
     //Chatbox
     public void SetChatboxText(string msg)""")
 
-# Native emergency login button: calls the actual LoginWindow.TryLogin()
-# through the game input queue, not via simulated touch coordinates.
+# Android-native login and account registration call the SAME Intersect
+# validation, password hashing and network packet routines as Windows.
 login_src = root / "Intersect.Client.Core" / "Interface" / "Menu" / "LoginWindow.cs"
 replace_once(login_src,'    private void TryLogin()\n    {',
 """#if ANDROID
     public void SubmitAndroidLogin() => TryLogin();
+
+    public void AndroidSetCredentials(string name, string password, bool remember)
+    {
+        _txtUsername.Text = name;
+        _txtPassword.Text = password;
+        _chkSavePass.IsChecked = remember;
+        _useSavedPass = false;
+        _savedPass = string.Empty;
+    }
 #endif
 
     private void TryLogin()
@@ -622,8 +631,231 @@ main_menu_src = root / "Intersect.Client.Core" / "Interface" / "Menu" / "MainMen
 replace_once(main_menu_src,'    private readonly LoginWindow _loginWindow;',
 """    private readonly LoginWindow _loginWindow;
 #if ANDROID
-    public void SubmitAndroidLogin() => _loginWindow?.SubmitAndroidLogin();
+    private string? _androidPendingUser;
+    private string? _androidPendingPassword;
+    private string? _androidPendingEmail;
+    private bool _androidRemember;
+
+    public void SubmitAndroidLogin() => _loginWindow.SubmitAndroidLogin();
+
+    public void AndroidNativeLogin(string username, string password, bool remember)
+    {
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+        {
+            AndroidBridge.NativeNotify("Completá usuario y contraseña.");
+            return;
+        }
+
+        _androidPendingUser = username;
+        _androidPendingPassword = password;
+        _androidPendingEmail = null;
+        _androidRemember = remember;
+        AndroidConnectNative();
+    }
+
+    public void AndroidNativeRegister(string username, string email, string password)
+    {
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(email)
+            || string.IsNullOrWhiteSpace(password))
+        {
+            AndroidBridge.NativeNotify("Completá todos los datos.");
+            return;
+        }
+
+        _androidPendingUser = username;
+        _androidPendingPassword = password;
+        _androidPendingEmail = email;
+        _androidRemember = false;
+        AndroidConnectNative();
+    }
+
+    private void AndroidConnectNative()
+    {
+        try
+        {
+            if (Intersect.Client.Networking.Network.IsConnected)
+            {
+                AndroidSubmitAfterConfiguration();
+                return;
+            }
+
+            ReceivedConfiguration -= AndroidNativeConfigured;
+            ReceivedConfiguration += AndroidNativeConfigured;
+            AndroidBridge.NativeNotify("Contactando al servidor de Kabra...");
+            Intersect.Client.Networking.Network.TryConnect();
+        }
+        catch (Exception ex)
+        {
+            ReceivedConfiguration -= AndroidNativeConfigured;
+            AndroidBridge.NativeNotify("No se pudo conectar: " + ex.Message);
+        }
+    }
+
+    private void AndroidNativeConfigured(object? sender, EventArgs args)
+    {
+        ReceivedConfiguration -= AndroidNativeConfigured;
+        AndroidBridge.QueueNativeGameAction(AndroidSubmitAfterConfiguration);
+    }
+
+    private void AndroidSubmitAfterConfiguration()
+    {
+        var user = _androidPendingUser;
+        var pass = _androidPendingPassword;
+        var email = _androidPendingEmail;
+        var remember = _androidRemember;
+        _androidPendingUser = null;
+        _androidPendingPassword = null;
+        _androidPendingEmail = null;
+        _androidRemember = false;
+        if (string.IsNullOrEmpty(user) || string.IsNullOrEmpty(pass)) return;
+
+        if (!Intersect.Client.Networking.Network.IsConnected)
+        {
+            AndroidBridge.NativeNotify("No hay conexión con el servidor.");
+            return;
+        }
+        if (!Intersect.Utilities.FieldChecking.IsValidUsername(
+                user, Intersect.Client.Localization.Strings.Regex.Username) ||
+            !Intersect.Utilities.FieldChecking.IsValidPassword(
+                pass, Intersect.Client.Localization.Strings.Regex.Password))
+        {
+            AndroidBridge.NativeNotify("Usuario o contraseña no válidos.");
+            return;
+        }
+        if (email != null)
+        {
+            if (!Intersect.Utilities.FieldChecking.IsWellformedEmailAddress(
+                    email, Intersect.Client.Localization.Strings.Regex.Email))
+            {
+                AndroidBridge.NativeNotify("El correo electrónico no es válido.");
+                return;
+            }
+            if (Intersect.Client.General.Globals.WaitingOnServer)
+            {
+                AndroidBridge.NativeNotify("Esperando respuesta del servidor...");
+                return;
+            }
+            Intersect.Client.Networking.PacketSender.SendCreateAccount(
+                user, Intersect.Security.PasswordUtils.ComputePasswordHash(pass.Trim()), email);
+            Intersect.Client.General.Globals.WaitingOnServer = true;
+            AndroidBridge.NativeNotify("Solicitud de cuenta enviada al servidor.");
+            return;
+        }
+
+        _mainMenuWindow.Hide();
+        _loginWindow.AndroidSetCredentials(user, pass, remember);
+        _loginWindow.Show();
+        _loginWindow.SubmitAndroidLogin();
+        AndroidBridge.NativeNotify("Validando inicio de sesión...");
+    }
+
+    public void AndroidPlayCharacter(int index)
+    {
+        var slots = SelectCharacterWindow.Characters;
+        if (Intersect.Client.General.Globals.WaitingOnServer || slots == null ||
+            index < 0 || index >= slots.Length || slots[index] == null)
+            return;
+        SelectCharacterWindow.mSelectedChar = index;
+        SelectCharacterWindow.ButtonPlay_Clicked(null, null);
+        AndroidBridge.NativeNotify("Cargando el mundo...");
+    }
+
+    public void AndroidRequestNewCharacter()
+    {
+        if (Intersect.Client.General.Globals.WaitingOnServer) return;
+        Intersect.Client.Networking.PacketSender.SendNewCharacter();
+        Intersect.Client.General.Globals.WaitingOnServer = true;
+    }
+
+    public void AndroidCreateCharacter(string name, string className, bool female)
+    {
+        if (Intersect.Client.General.Globals.WaitingOnServer) return;
+        if (!Intersect.Utilities.FieldChecking.IsValidUsername(
+                name, Intersect.Client.Localization.Strings.Regex.Username))
+        {
+            AndroidBridge.NativeNotify("El nombre del personaje no es válido.");
+            return;
+        }
+        var cls = Intersect.GameObjects.ClassBase.Lookup.Values
+            .OfType<Intersect.GameObjects.ClassBase>()
+            .FirstOrDefault(item => !item.Locked &&
+                string.Equals(item.Name, className, StringComparison.Ordinal));
+        if (cls == null)
+        {
+            AndroidBridge.NativeNotify("Clase no disponible.");
+            return;
+        }
+        var spriteIndex = -1;
+        for (var i = 0; i < cls.Sprites.Count; ++i)
+        {
+            if (cls.Sprites[i].Gender == (female ? 1 : 0))
+            {
+                spriteIndex = i;
+                break;
+            }
+        }
+        if (spriteIndex < 0)
+        {
+            AndroidBridge.NativeNotify("La clase no tiene apariencia para ese género.");
+            return;
+        }
+        Intersect.Client.Networking.PacketSender.SendCreateCharacter(
+            name, cls.Id, spriteIndex);
+        Intersect.Client.General.Globals.WaitingOnServer = true;
+        AndroidBridge.NativeNotify("Creando personaje...");
+    }
+
+    public void AndroidReturnToCharacters()
+    {
+        _createCharacterWindow.Hide();
+        SelectCharacterWindow.Show();
+        AndroidBridge.NativeShowCharacters(
+            (SelectCharacterWindow.Characters ?? Array.Empty<Character>())
+            .Select((ch, i) => (
+                index: i,
+                name: ch?.Name ?? "",
+                level: ch?.Level ?? 0,
+                className: ch?.Class ?? ""
+            )).ToArray());
+    }
 #endif""")
+replace_once(main_menu_src,
+    '        _mainMenuWindow.Reset();\n    }\n\n    public void Show()',
+    '''        _mainMenuWindow.Reset();
+#if ANDROID
+        AndroidBridge.NativeShowLogin();
+#endif
+    }
+
+    public void Show()''')
+replace_once(main_menu_src,
+    '        mShouldOpenCharacterSelection = false;\n    }\n\n    public void NotifyOpenCharacterCreation()',
+    '''        mShouldOpenCharacterSelection = false;
+#if ANDROID
+        AndroidBridge.NativeShowCharacters(
+            (SelectCharacterWindow.Characters ?? Array.Empty<Character>())
+            .Select((ch, i) => (
+                index: i,
+                name: ch?.Name ?? "",
+                level: ch?.Level ?? 0,
+                className: ch?.Class ?? ""
+            )).ToArray());
+#endif
+    }
+
+    public void NotifyOpenCharacterCreation()''')
+replace_once(main_menu_src,
+    '        _createCharacterWindow.Init();\n        mShouldOpenCharacterCreation = false;',
+    '''        _createCharacterWindow.Init();
+#if ANDROID
+        AndroidBridge.NativeShowCreation(
+            Intersect.GameObjects.ClassBase.Lookup.Values
+                .OfType<Intersect.GameObjects.ClassBase>()
+                .Where(cls => !cls.Locked)
+                .Select(cls => cls.Name)
+                .ToArray());
+#endif
+        mShouldOpenCharacterCreation = false;''')
 
 # Android.Resource shadows the entity type in PacketHandler; force Intersect's full name.
 packet_handler = root / "Intersect.Client.Core" / "Networking" / "PacketHandler.cs"
@@ -632,6 +864,7 @@ replace_once(packet_handler, 'var entity = new Resource(packet.EntityId, packet)
 # Map the unmodified core's assembly access via a bridge inside Client.Core.
 for name, dest in [
     ("AndroidBridge.cs", root / "Intersect.Client.Core" / "Core" / "AndroidBridge.cs"),
+    ("AndroidNativeUi.cs", root / "Intersect.Client.Core" / "Core" / "AndroidNativeUi.cs"),
     ("AndroidTouchInput.cs", root / "Intersect.Client.Core" / "MonoGame" / "Input" / "AndroidTouchInput.cs"),
     ("AndroidGlobalAliases.cs", root / "Intersect.Client.Core" / "Core" / "AndroidGlobalAliases.cs"),
 ]:
