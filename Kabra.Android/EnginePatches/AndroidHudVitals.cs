@@ -68,7 +68,11 @@ public static partial class AndroidBridge
         _kabraExperienceText = NativeText(activity, "EXP —  ·  B / P / O: consultar inventario",
             9, MobileColor.Rgb(204, 196, 178));
         player.AddView(_kabraExperienceText, new LinearLayout.LayoutParams(-1, D(18)));
-        var pParams = new FrameLayout.LayoutParams(D(278), D(140),
+        // The original V2 currency strip displays only amounts confirmed by
+        // the server's Skin50 coin wallet; unknown values remain dashes.
+        player.AddView(KabraBuildWalletLine(activity),
+            new LinearLayout.LayoutParams(-1, D(28)));
+        var pParams = new FrameLayout.LayoutParams(D(278), D(170),
             GravityFlags.Left | GravityFlags.Top);
         pParams.LeftMargin = D(8);
         pParams.TopMargin = D(8);
@@ -248,6 +252,7 @@ public static partial class AndroidBridge
             _kabraRadarView?.SetMap(snapshot.MapId, snapshot.X, snapshot.Y,
                 Intersect.Configuration.Options.Instance.Map.MapWidth,
                 Intersect.Configuration.Options.Instance.Map.MapHeight);
+            KabraRefreshNativePages();
         });
     }
 
