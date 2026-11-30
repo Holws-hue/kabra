@@ -38,6 +38,8 @@ public static partial class AndroidBridge
     private static int _kabraOxygenUsed = -1;
     private static long _kabraOxygenAt;
     private static long _kabraProtocolNextTick, _kabraProtocolLastHudNotice;
+    private static long _kabraJumpNext, _kabraJumpAcceptedAt;
+    private static bool _kabraJumpAccepted;
 
     public readonly record struct KabraServerSnapshot(
         int Stamina, int MaxStamina, bool Running, bool Exhausted,
@@ -73,6 +75,27 @@ public static partial class AndroidBridge
         return button;
     }
 
+    /// <summary>
+    /// Real Kabra Swim63 jump command, without inventing character stats or
+    /// a local fake J binding. The server checks map and cooldown and replies
+    /// through a KABRA_SWIM63 J:1/J:0 notice.
+    /// </summary>
+    public static void KabraRequestJump()
+    {
+        GameInputQueue.Enqueue(() =>
+        {
+            var me = Globals.Me;
+            if (me == null || me.IsDisposed || Globals.ConnectionLost
+                || Globals.GameState != GameStates.InGame ||
+                me.Vital[(int)Vital.Health] <= 0 || me.IsBusy) return;
+            var now = Environment.TickCount64;
+            if (now < _kabraJumpNext) return;
+            _kabraJumpNext = now + 1000;
+            if (KabraSendChatCommand("/kabra-swim63 jump"))
+                Report("KABRA_V57_JUMP_SENT_TO_SERVER");
+        });
+    }
+
     public static void KabraSetRunPressed(bool pressed)
     {
         // Direct native control state, not a simulated Windows keyboard key.
@@ -97,6 +120,9 @@ public static partial class AndroidBridge
         _kabraOxygenUsed = -1;
         _kabraOxygenAt = 0;
         _kabraProtocolNextTick = 0;
+        _kabraJumpNext = 0;
+        _kabraJumpAcceptedAt = 0;
+        _kabraJumpAccepted = false;
     }
 
     private static bool KabraSendChatCommand(string text)
@@ -304,6 +330,13 @@ public static partial class AndroidBridge
             else if (target.StartsWith("KABRA_SWIM63:", StringComparison.Ordinal))
             {
                 const string header = "[KABRA_SWIM63]";
+                if (message == header + "J:1" || message == header + "J:0")
+                {
+                    _kabraJumpAccepted = message.EndsWith("1", StringComparison.Ordinal);
+                    _kabraJumpAcceptedAt = now;
+                    Report(_kabraJumpAccepted ? "KABRA_V57_JUMP_ACCEPTED_BY_SERVER" :
+                        "KABRA_V57_JUMP_REJECTED_BY_SERVER");
+                }
                 if (message.StartsWith(header + "S:", StringComparison.Ordinal) &&
                     int.TryParse(message.AsSpan((header + "S:").Length),
                         NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var oxygenUsed)
