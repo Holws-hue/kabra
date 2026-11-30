@@ -279,6 +279,25 @@ public static partial class AndroidBridge
 
     public static void NativeNotify(string status) => NativeStatus(status);
 
+    public static void NativeAlert(string message, string? title = null)
+    {
+        var activity = _nativeActivity;
+        if (activity == null) return;
+        activity.RunOnUiThread(() =>
+        {
+            try
+            {
+                NativeStatus(message);
+                var dialog = new global::Android.App.AlertDialog.Builder(activity);
+                dialog.SetTitle(string.IsNullOrWhiteSpace(title) ? "Kabra Online" : title);
+                dialog.SetMessage(message);
+                dialog.SetPositiveButton("ENTENDIDO", (_, _) => { });
+                dialog.Show();
+            }
+            catch (Exception ex) { Report("NATIVE_ALERT_FAILED: " + ex.GetType().Name); }
+        });
+    }
+
     private static void NativeStatus(string status)
     {
         var activity = _nativeActivity;
