@@ -79,17 +79,14 @@ public static partial class AndroidBridge
             new LinearLayout.LayoutParams(D(74), D(39)));
         actions.AddView(second);
         var third = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
-        // Shift and J are Android input bindings; custom survival features
-        // require matching actual code in the game, not fabricated client logic.
-        third.AddView(MobileHoldKey(activity, "CORRER", Keys.J),
+        // Direct server-authorized sprint, not a simulated Windows J key.
+        third.AddView(KabraRunButton(activity),
             new LinearLayout.LayoutParams(D(78), D(36)));
         third.AddView(MobileAction(activity, "ESTADO", () =>
         {
             var dialog = new global::Android.App.AlertDialog.Builder(activity);
             dialog.SetTitle("Estado del personaje");
-            dialog.SetMessage("Vida y maná se muestran arriba a la izquierda. " +
-                "Hambre, sed, hemorragia, cansancio, sueño y oxígeno se habilitarán cuando " +
-                "el servidor entregue los datos de supervivencia al cliente Android.");
+            dialog.SetMessage(KabraStatusDescription());
             dialog.SetPositiveButton("CERRAR", (_, _) => {});
             dialog.Show();
         }),
