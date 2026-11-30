@@ -692,10 +692,10 @@ public static partial class AndroidBridge
 
     private static void StopNativeKabraUi()
     {
+        StopKabraMobileHud();
         _nativeActivity = null;
         _nativeMenuLayer = null;
         _nativeGameLayer = null;
-        StopKabraMobileHud();
         _nativeForm = null;
         _nativeMenuColumns = null;
         _nativeRoster = null;

@@ -40,7 +40,7 @@ public static partial class AndroidBridge
     private readonly record struct KabraCharacterNative(
         string Name, string Class, string Face, int Level, int Attack,
         int Defense, int Speed, int Ability, int Resist, int Points,
-        KabraItemNative[] Inventory, string[] Equipment);
+        string[] Equipment);
 
     private static KabraCharacterNative? KabraCaptureCharacter()
     {
@@ -60,7 +60,7 @@ public static partial class AndroidBridge
             me.Level, me.Stat[(int)Stat.Attack], me.Stat[(int)Stat.Defense],
             me.Stat[(int)Stat.Speed], me.Stat[(int)Stat.AbilityPower],
             me.Stat[(int)Stat.MagicResist], me.StatPoints,
-            allItems, equipment.ToArray());
+            equipment.ToArray());
     }
 
     private static KabraItemNative[] KabraCaptureInventory(Player me)
