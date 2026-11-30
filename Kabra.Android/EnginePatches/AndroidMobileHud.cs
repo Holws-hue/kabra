@@ -379,7 +379,7 @@ public static partial class AndroidBridge
         });
     }
 
-    private static Bitmap? MobileBitmap(string path)
+    internal static Bitmap? MobileBitmap(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
         if (MobileBitmaps.TryGetValue(path, out var cached)) return cached;
