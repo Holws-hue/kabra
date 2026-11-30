@@ -210,6 +210,7 @@ public static partial class AndroidBridge
             ("VESTUARIO", () => KabraOpenSkinShop(false)),
             ("DISEÑOS HUD", () => KabraOpenSkinShop(false)),
             ("MAPA (M)", KabraShowFullMap),
+            ("DIARIO", KabraOpenJournal),
             ("SUBASTAS", KabraOpenMarket),
             ("PARCELAS", KabraOpenHousing),
             ("HECHIZOS", () => GameInputQueue.Enqueue(() =>

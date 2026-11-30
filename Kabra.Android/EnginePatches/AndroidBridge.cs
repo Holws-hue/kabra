@@ -576,6 +576,7 @@ public static partial class AndroidBridge
         KabraSkinTick(inGame);
         KabraTickMarket();
         KabraTickHousing();
+        WantedTick();
         if (inGame)
         {
             KabraTickNativeInventory();

@@ -597,6 +597,7 @@ public static partial class AndroidBridge
             _kabraInventoryDialog?.Dismiss();
             _kabraSkinsDialog?.Dismiss();
             _kabraFullMapDialog?.Dismiss();
+            _journalDialog?.Dismiss();
             _marketDialog?.Dismiss();
             _housingDialog?.Dismiss();
         });

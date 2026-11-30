@@ -40,7 +40,7 @@ public static partial class AndroidBridge
     private static long _kabraSurvivalAt;
     private static int _kabraSleepMode = -1, _kabraEnergy = -1, _kabraSleepProgress = -1;
     private static long _kabraSleepAt, _kabraIllUntil;
-    private static int _kabraOxygenUsed = -1;
+    private static int _kabraOxygenRemaining = -1;
     private static long _kabraOxygenAt;
     private static long _kabraProtocolNextTick, _kabraProtocolLastHudNotice;
     private static long _kabraJumpNext, _kabraJumpAcceptedAt;
@@ -60,7 +60,7 @@ public static partial class AndroidBridge
         int Stamina, int MaxStamina, bool Running, bool Exhausted,
         int Hunger, int Thirst, bool? Bleeding, int BandageCharges,
         int SleepMode, int Energy, int SleepProgress,
-        bool Ill, int OxygenUsed, long SampleAgeMs);
+        bool Ill, int OxygenRemaining, long SampleAgeMs);
 
     private static global::Android.Widget.Button KabraRunButton(AndroidGameActivity activity)
     {
@@ -150,7 +150,7 @@ public static partial class AndroidBridge
         _kabraSurvivalAt = 0;
         _kabraSleepMode = _kabraEnergy = _kabraSleepProgress = -1;
         _kabraSleepAt = _kabraIllUntil = 0;
-        _kabraOxygenUsed = -1;
+        _kabraOxygenRemaining = -1;
         _kabraOxygenAt = 0;
         _kabraProtocolNextTick = 0;
         _kabraJumpNext = 0;
@@ -386,7 +386,7 @@ public static partial class AndroidBridge
             var swimming = KabraIsWater(entity.MapId, entity.X, entity.Y, entity.Z);
             var depth = swimming ? Math.Clamp((now - _kabraWetSince) / 190f, 0f, 1f)
                 : _kabraDrySince > 0 ? 1f - Math.Clamp((now - _kabraDrySince) / 230f, 0f, 1f) : 0f;
-            var diveDuration = 380f;
+            const float diveDuration = 380f;
             if (swimming && _kabraDiveAt > 0 && now - _kabraDiveAt < diveDuration)
                 destination.Y -= 18f * MathF.Sin((now - _kabraDiveAt) / diveDuration * MathF.PI);
             else if (!swimming && _kabraClimbAt > 0 && now - _kabraClimbAt < 410)
@@ -529,11 +529,11 @@ public static partial class AndroidBridge
                 }
                 if (message.StartsWith(header + "S:", StringComparison.Ordinal) &&
                     int.TryParse(message.AsSpan((header + "S:").Length),
-                        NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var oxygenUsed)
-                    && oxygenUsed >= -1 && oxygenUsed <= 12000
-                    && (header + "S:" + oxygenUsed.ToString(CultureInfo.InvariantCulture)) == message)
+                        NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var oxygenRemaining)
+                    && oxygenRemaining >= -1 && oxygenRemaining <= 12000
+                    && (header + "S:" + oxygenRemaining.ToString(CultureInfo.InvariantCulture)) == message)
                 {
-                    _kabraOxygenUsed = oxygenUsed;
+                    _kabraOxygenRemaining = oxygenRemaining;
                     _kabraOxygenAt = now;
                 }
             }
@@ -554,7 +554,11 @@ public static partial class AndroidBridge
             var survivalValid = _kabraSurvivalAt > 0 && now - _kabraSurvivalAt <= 90000;
             var sleepValid = _kabraSleepAt > 0 && now - _kabraSleepAt < 12000;
             var staminaValid = _kabraStaminaAt > 0 && now - _kabraStaminaAt <= 12000;
-            var oxygenValid = _kabraOxygenAt > 0 && now - _kabraOxygenAt <= 4000;
+            var oxygenValid = _kabraWasWet && _kabraOxygenAt > _kabraDrySince &&
+                _kabraOxygenAt >= _kabraWetSince - 350 && _kabraOxygenRemaining >= 0;
+            var oxygen = oxygenValid
+                ? (int)Math.Clamp(_kabraOxygenRemaining - (now - _kabraOxygenAt), 0, 12000)
+                : -1;
             return new KabraServerSnapshot(
                 staminaValid ? _kabraStamina : -1,
                 staminaValid ? _kabraMaxStamina : -1,
@@ -568,7 +572,7 @@ public static partial class AndroidBridge
                 sleepValid ? _kabraEnergy : -1,
                 sleepValid ? _kabraSleepProgress : -1,
                 now < _kabraIllUntil,
-                oxygenValid ? _kabraOxygenUsed : -1,
+                oxygen,
                 survivalValid ? now - _kabraSurvivalAt : -1);
         }
     }
@@ -602,8 +606,8 @@ public static partial class AndroidBridge
                 ? $"Sueño: {s.SleepMode switch { 1 => "agotado", 2 => "durmiendo en cama", 3 => "descansado", 4 => "cansado", _ => "normal" }}\n" +
                     $"Reserva: {s.Energy}%"
                 : "Esperando datos reales del sueño.",
-            "Oxígeno" => s.OxygenUsed >= 0
-                ? $"Oxígeno restante: {Math.Clamp(12000 - s.OxygenUsed, 0, 12000)} ms de 12000 ms.\nDato original de natación del servidor."
+            "Oxígeno" => s.OxygenRemaining >= 0
+                ? $"Oxígeno restante: {s.OxygenRemaining} ms de 12000 ms.\nDato original de natación del servidor."
                 : "Oxígeno no activo o sin datos del servidor.",
             _ => "Estado del servidor no disponible."
         };
@@ -621,7 +625,7 @@ public static partial class AndroidBridge
             $"Cansancio: {Format(s.Energy)}\n" +
             $"Sueño: {(s.SleepMode < 0 ? "sin datos" : s.SleepMode.ToString())}\n" +
             $"Enfermedad: {(s.Ill ? "ACTIVA" : "sin aviso activo")}\n" +
-            $"Oxígeno: {(s.OxygenUsed >= 0 ? Math.Clamp(12000 - s.OxygenUsed, 0, 12000) + " ms" : "sin datos")}\n\n" +
+            $"Oxígeno: {(s.OxygenRemaining >= 0 ? s.OxygenRemaining + " ms" : "sin datos")}\n\n" +
             "Todos los valores proceden de mensajes del servidor. Si no hay datos, no se simulan.";
     }
 

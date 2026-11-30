@@ -288,8 +288,8 @@ public static partial class AndroidBridge
             s.Exhausted || staminaPercent is >= 0 and <= 25);
         Set("Cansancio", s.Energy >= 0 ? s.Energy + "%" : "—",
             s.Energy is >= 0 and <= 25);
-        int oxygenPercent = s.OxygenUsed >= 0
-            ? (int)Math.Clamp(100d * (12000 - s.OxygenUsed) / 12000, 0, 100) : -1;
+        int oxygenPercent = s.OxygenRemaining >= 0
+            ? (int)Math.Clamp(100d * s.OxygenRemaining / 12000, 0, 100) : -1;
         Set("Oxígeno", oxygenPercent >= 0 ? oxygenPercent + "%" : "—",
             oxygenPercent is >= 0 and <= 25);
     }

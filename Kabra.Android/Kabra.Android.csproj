@@ -6,7 +6,7 @@
          older app signed with a different ephemeral CI certificate. -->
     <ApplicationId>com.kabra.online2d.uiv58</ApplicationId>
     <ApplicationVersion>58</ApplicationVersion>
-    <ApplicationDisplayVersion>0.58.0-preview</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>0.58.0</ApplicationDisplayVersion>
     <ApplicationTitle>KabraGames</ApplicationTitle>
     <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
     <AndroidSupportedAbis>arm64-v8a</AndroidSupportedAbis>

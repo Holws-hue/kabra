@@ -899,6 +899,7 @@ replace_once(packet_handler,
     {
 #if ANDROID
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveHousingPacket(packet)) return;
+        if (Intersect.Client.Core.AndroidBridge.KabraReceiveWantedPacket(packet)) return;
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveProfessionNotice(packet)) return;
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveServerNotice(packet)) return;
 #endif
@@ -949,6 +950,7 @@ replace_once(player_src, "        var enableCrossingDiagonalBlocks = Options.Ins
         int KabraCheckMovement(Point tile, ref IEntity? occupant)
         {
 #if ANDROID
+            if (AndroidBridge.KabraHousingSolid(this, tile)) return -2;
             return AndroidBridge.KabraEvaluateWaterMove(this, tile, ref occupant);
 #else
             return IsTileBlocked(tile, Z, MapId, ref occupant);
@@ -957,6 +959,14 @@ replace_once(player_src, "        var enableCrossingDiagonalBlocks = Options.Ins
 for tile in ("target", "componentTarget"):
     replace_once(player_src, f"IsTileBlocked({tile}, Z, MapId, ref blockedBy)",
                  f"KabraCheckMovement({tile}, ref blockedBy)")
+
+graphics_src = root / "Intersect.Client.Core" / "Core" / "Graphics.cs"
+for draw_state, decor in (("GroundLayers", "false"), ("AbovePlayer", "true")):
+    hook = f"        Globals.OnGameDraw(DrawStates.{draw_state}, deltaTime);"
+    replace_once(graphics_src, hook, f"""#if ANDROID
+        AndroidBridge.KabraDrawHousing(decor: {decor});
+#endif
+{hook}""")
 
 # Map the unmodified core's assembly access via a bridge inside Client.Core.
 for name, dest in [
@@ -969,6 +979,7 @@ for name, dest in [
     ("AndroidNativePagesV57.cs", root / "Intersect.Client.Core" / "Core" / "AndroidNativePagesV57.cs"),
     ("AndroidMarketV58.cs", root / "Intersect.Client.Core" / "Core" / "AndroidMarketV58.cs"),
     ("AndroidHousingV58.cs", root / "Intersect.Client.Core" / "Core" / "AndroidHousingV58.cs"),
+    ("AndroidJournalV58.cs", root / "Intersect.Client.Core" / "Core" / "AndroidJournalV58.cs"),
     ("AndroidNativeUi.cs", root / "Intersect.Client.Core" / "Core" / "AndroidNativeUi.cs"),
     ("AndroidTouchInput.cs", root / "Intersect.Client.Core" / "MonoGame" / "Input" / "AndroidTouchInput.cs"),
     ("AndroidGlobalAliases.cs", root / "Intersect.Client.Core" / "Core" / "AndroidGlobalAliases.cs"),

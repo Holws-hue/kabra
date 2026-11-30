@@ -5,6 +5,10 @@ using Android.Text;
 using Android.Widget;
 using Microsoft.Xna.Framework;
 using Intersect.Client.General;
+using Intersect.Client.Entities;
+using Intersect.Client.Maps;
+using Intersect.Client.Framework.Content;
+using Intersect.Client.Framework.GenericClasses;
 using Intersect.Client.Networking;
 using Intersect.Enums;
 using Intersect.Network.Packets.Server;
@@ -22,7 +26,8 @@ public static partial class AndroidBridge
         MaxDepth = 8
     };
 
-    private sealed record HousingItem(int Sku, string Name, int W, int H, int Price, string Currency);
+    private sealed record HousingItem(int Sku, string Name, int W, int H, bool Solid,
+        bool Ground, int Price, string Currency);
     private sealed record HousingStock(int Sku, int Qty);
     private sealed record HousingFixture(Guid Id, int Sku, int X, int Y, int R);
     private sealed record HousingSeed(int Sku, string Name, int Cost, int Qty);
@@ -38,6 +43,8 @@ public static partial class AndroidBridge
 
     private static Guid _housingOwner, _housingNonce;
     private static long _housingDeadline;
+    private static long _housingNextSync;
+    private static Guid _housingContext;
     private static HousingSnapshot? _housingCurrent;
     private static global::Android.App.AlertDialog? _housingDialog;
     private static LinearLayout? _housingContent;
@@ -96,7 +103,7 @@ public static partial class AndroidBridge
 
     private static void HousingSend(string operation, HousingSnapshot? expected = null,
         int sku = 0, Guid id = default, int x = 0, int y = 0, int rotation = 0,
-        string? privacy = null, string? name = null)
+        string? privacy = null, string? name = null, bool quiet = false)
     {
         if (Globals.Me is not { IsDisposed: false } player || player.Id != _housingOwner
             || Globals.ConnectionLost || player.Level < 20 || _housingNonce == Guid.Empty
@@ -108,7 +115,7 @@ public static partial class AndroidBridge
                 _housingCurrent?.Rev ?? 0, sku, id, x, y, rotation, privacy, name);
             PacketSender.SendChatMsg(HousingPrefix + JsonSerializer.Serialize(payload, HousingJson), byte.MaxValue);
             _housingDeadline = Environment.TickCount64 + 7000;
-            HousingPaint(null, "Esperando respuesta de la parcela…");
+            if (!quiet) HousingPaint(null, "Esperando respuesta de la parcela…");
         }
         catch (Exception ex)
         {
@@ -135,6 +142,7 @@ public static partial class AndroidBridge
                 state.Nonce != _housingNonce || state.Rev < 0 || state.Catalog is not { Length: <= 49 }) return;
 
             _housingCurrent = state;
+            _housingContext = Globals.Me?.MapId ?? Guid.Empty;
             _housingDeadline = 0;
             HousingPaint(state);
         }
@@ -146,16 +154,97 @@ public static partial class AndroidBridge
 
     private static void KabraTickHousing()
     {
-        if (_housingOwner != Guid.Empty && (Globals.ConnectionLost || Globals.Me?.Id != _housingOwner))
+        var player = Globals.Me;
+        if (player == null || Globals.ConnectionLost || Globals.GameState != GameStates.InGame)
         {
-            _housingOwner = _housingNonce = Guid.Empty;
+            _housingOwner = _housingNonce = _housingContext = Guid.Empty;
             _housingCurrent = null;
-            _housingDeadline = 0;
+            _housingDeadline = _housingNextSync = 0;
+            return;
         }
-        if (_housingDeadline > 0 && Environment.TickCount64 >= _housingDeadline)
+        if (_housingOwner != player.Id)
+        {
+            _housingOwner = player.Id;
+            _housingNonce = Guid.NewGuid();
+            _housingCurrent = null;
+            _housingContext = Guid.Empty;
+            _housingDeadline = _housingNextSync = 0;
+        }
+        var now = Environment.TickCount64;
+        if (_housingDeadline > 0 && now >= _housingDeadline)
         {
             _housingDeadline = 0;
             HousingPaint(_housingCurrent, "La parcela no respondió. Actualizá antes de repetir la operación.");
+        }
+        if (player.MapId != HousingMap)
+        {
+            if (_housingContext == HousingMap) _housingContext = Guid.Empty;
+            return;
+        }
+        if (_housingDeadline == 0 && now >= _housingNextSync)
+        {
+            _housingNextSync = now + 3500;
+            HousingSend("list", quiet: true);
+        }
+    }
+
+    private static bool HousingFixtureSize(HousingSnapshot state, HousingFixture fixture, out HousingItem? item,
+        out int width, out int height)
+    {
+        item = state.Catalog?.FirstOrDefault(candidate => candidate != null && candidate.Sku == fixture.Sku);
+        width = height = 0;
+        if (item == null || fixture.X is < 0 or >= 14 || fixture.Y is < 0 or >= 12 ||
+            fixture.R is < 0 or > 3 || item.W is < 1 or > 3 || item.H is < 1 or > 3) return false;
+        width = fixture.R % 2 == 0 ? item.W : item.H;
+        height = fixture.R % 2 == 0 ? item.H : item.W;
+        return fixture.X + width <= 14 && fixture.Y + height <= 12;
+    }
+
+    public static bool KabraHousingSolid(Player player, global::Intersect.Point tile)
+    {
+        var state = _housingCurrent;
+        if (player != Globals.Me || player.MapId != HousingMap || player.Z != 0 ||
+            state?.Inside != true || _housingContext != HousingMap) return false;
+        var x = tile.X - 6;
+        var y = tile.Y - 5;
+        return (state.Fixtures ?? []).Any(fixture => fixture != null &&
+            HousingFixtureSize(state, fixture, out var item, out var width, out var height) &&
+            item!.Solid && x >= fixture.X && y >= fixture.Y &&
+            x < fixture.X + width && y < fixture.Y + height);
+    }
+
+    public static void KabraDrawHousing(bool decor)
+    {
+        var state = _housingCurrent;
+        if (_housingContext != HousingMap || state?.Inside != true || Globals.Me?.MapId != HousingMap ||
+            MapInstance.Get(HousingMap) is not { } map) return;
+        var tw = global::Intersect.Options.Instance.Map.TileWidth;
+        var th = global::Intersect.Options.Instance.Map.TileHeight;
+        foreach (var fixture in state.Fixtures ?? [])
+        {
+            if (fixture == null || !HousingFixtureSize(state, fixture, out var item, out var width, out var height) ||
+                item!.Ground == decor) continue;
+            var stem = $"kabra35_deco_{fixture.Sku:00}";
+            var file = fixture.R == 0 ? stem + ".png" : $"{stem}_r{fixture.R}.png";
+            Draw(file, fixture.X, fixture.Y, width, height, stem + ".png");
+        }
+        if (!decor) return;
+        foreach (var crop in state.Crops ?? [])
+        {
+            if (crop == null || crop.X is < 0 or >= 14 || crop.Y is < 0 or >= 12) continue;
+            var stage = crop.ReadyAt <= state.ServerNow ? "ripe" : "sprout";
+            Draw($"kabra38_crop_{crop.Sku}_{stage}.png", crop.X, crop.Y, 1, 1);
+        }
+
+        void Draw(string file, int x, int y, int width, int height, string? fallback = null)
+        {
+            var content = Globals.ContentManager;
+            var texture = content?.GetTexture(TextureType.Gui, file);
+            if (texture == null && fallback != null) texture = content?.GetTexture(TextureType.Gui, fallback);
+            if (texture == null) return;
+            Graphics.DrawGameTexture(texture, new FloatRect(0, 0, texture.Width, texture.Height),
+                new FloatRect(map.X + (6 + x) * tw, map.Y + (5 + y) * th, width * tw, height * th),
+                global::Intersect.Color.White);
         }
     }
 
