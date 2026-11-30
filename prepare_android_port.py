@@ -880,11 +880,34 @@ replace_once(main_menu_src,
 packet_handler = root / "Intersect.Client.Core" / "Networking" / "PacketHandler.cs"
 replace_once(packet_handler, 'var entity = new Resource(packet.EntityId, packet);',
 """var entity = new Intersect.Client.Entities.Resource(packet.EntityId, packet);""")
+# Dispatch the Kabra V2 game-server notices before they're printed to chat.
+replace_once(packet_handler,
+    '''    public void HandlePacket(IPacketSender packetSender, Intersect.Network.Packets.Server.ChatMsgPacket packet)
+    {
+        ChatboxMsg.AddMessage(''',
+    '''    public void HandlePacket(IPacketSender packetSender, Intersect.Network.Packets.Server.ChatMsgPacket packet)
+    {
+#if ANDROID
+        if (Intersect.Client.Core.AndroidBridge.KabraReceiveServerNotice(packet)) return;
+#endif
+        ChatboxMsg.AddMessage(''')
+# The native Android movement predictor must match the *accepted* server run
+# mode; no speed change is made until the original Kabra RUN packet arrives.
+entity_src = root / "Intersect.Client.Core" / "Entities" / "Entity.cs"
+replace_once(entity_src, '        return Math.Min(1000f, time);',
+    '''#if ANDROID
+        return Intersect.Client.Core.AndroidBridge.KabraScaleMovementTime(
+            Math.Min(1000f, time), this);
+#else
+        return Math.Min(1000f, time);
+#endif''')
+
 # Map the unmodified core's assembly access via a bridge inside Client.Core.
 for name, dest in [
     ("AndroidBridge.cs", root / "Intersect.Client.Core" / "Core" / "AndroidBridge.cs"),
     ("AndroidMobileHud.cs", root / "Intersect.Client.Core" / "Core" / "AndroidMobileHud.cs"),
     ("AndroidHudVitals.cs", root / "Intersect.Client.Core" / "Core" / "AndroidHudVitals.cs"),
+    ("AndroidKabraV56Mechanics.cs", root / "Intersect.Client.Core" / "Core" / "AndroidKabraV56Mechanics.cs"),
     ("AndroidNativeUi.cs", root / "Intersect.Client.Core" / "Core" / "AndroidNativeUi.cs"),
     ("AndroidTouchInput.cs", root / "Intersect.Client.Core" / "MonoGame" / "Input" / "AndroidTouchInput.cs"),
     ("AndroidGlobalAliases.cs", root / "Intersect.Client.Core" / "Core" / "AndroidGlobalAliases.cs"),
