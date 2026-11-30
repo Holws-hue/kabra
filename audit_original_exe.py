@@ -67,12 +67,20 @@ if not any("managed" in (desc:=describe_assembly(EXE)) and desc["managed"] for _
     TEMP.mkdir(parents=True,exist_ok=True)
     print("EXE_NOT_DIRECT_MANAGED_ATTEMPT_SINGLE_FILE_EXTRACT", flush=True)
     try:
-        p = subprocess.run(["dotnet-sce",str(EXE.resolve()),str(TEMP.resolve())],
-                           capture_output=True, text=True, timeout=110)
-        print("BUNDLE_EXTRACT_EXIT", p.returncode, flush=True)
-        print("BUNDLE_OUTPUT_LAST", "\\n".join(p.stdout.splitlines()[-4:])[:500], flush=True)
-        if p.returncode != 0:
-            print("BUNDLE_ERROR_LAST", "\\n".join(p.stderr.splitlines()[-4:])[:500],flush=True)
+        # The published dotnet-sce CLI has a bug (args.input_path vs args.file).
+        # Call its read-only bundle parser directly instead of using its CLI.
+        from dotnet_sce.bundle import Bundle
+        offset = Bundle.find_bundle_offset(str(EXE.resolve()))
+        print("DOTNET_BUNDLE_OFFSET", offset, flush=True)
+        if offset is not None:
+            bundle = Bundle(str(EXE.resolve()), offset)
+            if bundle.read_bundle():
+                bundle.extract_files(str(TEMP.resolve()))
+                print("BUNDLE_EXTRACT_EXIT", 0, flush=True)
+            else:
+                print("BUNDLE_EXTRACT_EXIT", 2, flush=True)
+        else:
+            print("BUNDLE_EXTRACT_EXIT", 3, flush=True)
         assemblies += [p for p in TEMP.rglob("*") if p.suffix.lower() in (".dll",".exe")]
         print("EXTRACTED_ASSEMBLY_COUNT", len(assemblies)-1, flush=True)
         print("EXTRACTED_ENTRY_NAMES", sorted(x.name for x in assemblies[1:]
