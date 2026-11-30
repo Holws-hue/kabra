@@ -5,6 +5,7 @@ using Android.Graphics.Drawables;
 using Android.Text;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using Color = Android.Graphics.Color;
 using System.Linq;
 
 namespace Intersect.Client.Core;
