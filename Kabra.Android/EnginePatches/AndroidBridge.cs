@@ -734,6 +734,11 @@ public static partial class AndroidBridge
         });
     }
 
+    public static void QueueNativeGameAction(Action action)
+    {
+        if (action != null) GameInputQueue.Enqueue(action);
+    }
+
     public static void DrainQueuedGameInput()
     {
         while (GameInputQueue.TryDequeue(out var action))
