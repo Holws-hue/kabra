@@ -320,9 +320,12 @@ public static partial class AndroidBridge
         diagnostics.Click += (_, _) => ShowDiagnostics(activity);
         panel.AddView(diagnostics, new global::Android.Widget.LinearLayout.LayoutParams(
             Dp(activity, 54), Dp(activity, 40)));
-        frame.AddView(panel, new global::Android.Widget.FrameLayout.LayoutParams(
-            Dp(activity, 72), Dp(activity, 80),
-            global::Android.Views.GravityFlags.Top | global::Android.Views.GravityFlags.Right));
+        var logAnchor = new global::Android.Widget.FrameLayout.LayoutParams(
+            Dp(activity, 72), Dp(activity, 45),
+            global::Android.Views.GravityFlags.Top | global::Android.Views.GravityFlags.Right);
+        logAnchor.TopMargin = Dp(activity, 176);
+        logAnchor.RightMargin = Dp(activity, 7);
+        frame.AddView(panel, logAnchor);
 
         // Compact landscape HUD. It is only shown after the real Intersect
         // game enters GameStates.InGame, never over the login or selection UI.
@@ -569,7 +572,7 @@ public static partial class AndroidBridge
 
     public static void UpdateMobileControls(bool inGame)
     {
-        if (inGame) RefreshKabraMobileHud();
+        if (inGame) { RefreshKabraMobileHud(); RefreshKabraNativeInfo(); }
         AndroidGameActivity? activity;
         global::Android.Widget.LinearLayout? panel;
         bool changed;
