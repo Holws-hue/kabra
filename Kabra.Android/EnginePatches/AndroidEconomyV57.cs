@@ -218,7 +218,7 @@ public static partial class AndroidBridge
                 _kabraWalletLastQuery = now;
             }
             if (_kabraWalletWaiting == Guid.Empty &&
-                !_kabraWalletReady && now - _kabraWalletLastQuery > 4000)
+                now - _kabraWalletLastQuery > (_kabraWalletReady ? 15000 : 4000))
                 KabraSkinSendCore("state", 0, me);
         }
     }
