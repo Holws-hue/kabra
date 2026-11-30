@@ -518,10 +518,10 @@ public static partial class AndroidBridge
             Orientation = global::Android.Widget.Orientation.Horizontal
         };
         foreach (var (label, key) in new[] {
-            ("ATQ", Microsoft.Xna.Framework.Input.Keys.Space),
-            ("USAR", Microsoft.Xna.Framework.Input.Keys.E),
+            ("ATQ", Microsoft.Xna.Framework.Input.Keys.E),
+            ("TOMAR", Microsoft.Xna.Framework.Input.Keys.Space),
             ("BOL", Microsoft.Xna.Framework.Input.Keys.I),
-            ("MAP", Microsoft.Xna.Framework.Input.Keys.M)
+            ("MIS", Microsoft.Xna.Framework.Input.Keys.L)
         })
             shortcuts.AddView(VirtualButton(activity, label, key),
                 new global::Android.Widget.LinearLayout.LayoutParams(Dp(activity, 63), Dp(activity, 42)));
