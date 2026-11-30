@@ -876,6 +876,16 @@ replace_once(main_menu_src,
 #endif
         mShouldOpenCharacterCreation = false;''')
 
+# Hide the original desktop PlayerBox on every game tick, not only via layout
+# JSON. EntityBox.Update() can make the legacy Gwen panel visible again.
+game_interface_src = root / "Intersect.Client.Core" / "Interface" / "Game" / "GameInterface.cs"
+replace_once(game_interface_src, "        PlayerBox?.Update();",
+    """        PlayerBox?.Update();
+#if ANDROID
+        // Native Android HUD is authoritative. Do not draw duplicate old PlayerBox.
+        PlayerBox?.Hide();
+#endif""")
+
 # Android.Resource shadows the entity type in PacketHandler; force Intersect's full name.
 packet_handler = root / "Intersect.Client.Core" / "Networking" / "PacketHandler.cs"
 replace_once(packet_handler, 'var entity = new Resource(packet.EntityId, packet);',
