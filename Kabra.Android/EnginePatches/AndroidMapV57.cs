@@ -174,8 +174,8 @@ internal class KabraMobileMapSurface : Android.Views.View
         var save = canvas.Save();
         if (!_fullSize)
         {
-            var circle = new Path();
-            circle.AddCircle(cx, cy, rad, Path.Direction.Cw);
+            var circle = new Android.Graphics.Path();
+            circle.AddCircle(cx, cy, rad, Android.Graphics.Path.Direction.Cw);
             canvas.ClipPath(circle);
         }
         if (_map != null)
