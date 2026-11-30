@@ -14,9 +14,9 @@ if not game.is_dir():
 
 rules = {
     # Restore the original Windows reference: character panel upper left.
-    "PlayerBox": {"Alignments": "Top,Left", "Margin": "12,12,0,0"},
+    "PlayerBox": {"Hidden": True},
     # Chat above the left thumbstick rather than directly under it.
-    "ChatboxWindow": {"Alignments": "Left,Bottom", "Margin": "12,0,0,158"},
+    "ChatboxWindow": {"Hidden": True},
     # Native mobile slot bar shows real inventory/spells. The GWEN bar
     # continues to exist for HotbarItem.Activate() but must not draw twice.
     "HotbarWindow": {"Hidden": True},
