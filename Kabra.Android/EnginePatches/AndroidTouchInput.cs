@@ -10,6 +10,8 @@ internal static class AndroidTouchInput
 {
     private static readonly object Sync = new();
     private static readonly HashSet<Keys> VirtualKeys = new();
+    private static readonly HashSet<Keys> TapKeys = new();
+    private static float _analogX, _analogY;
     private static readonly Queue<string> TextQueue = new();
     private static bool _leftPressed, _rightPressed, _virtualPointerReady;
     private static float _cursorX, _cursorY;
@@ -27,6 +29,20 @@ internal static class AndroidTouchInput
             else { VirtualKeys.Remove(key); VirtualKeys.Remove(mirrored); }
         }
     }
+    internal static void SetAnalogDirection(float x, float y)
+    {
+        lock (Sync)
+        {
+            _analogX = Math.Clamp(x, -1f, 1f);
+            _analogY = Math.Clamp(y, -1f, 1f);
+        }
+    }
+
+    internal static void TapVirtualKey(Keys key)
+    {
+        lock (Sync) TapKeys.Add(key);
+    }
+
     internal static void SetMouseButton(bool right, bool pressed)
     {
         lock (Sync) { if (right) _rightPressed = pressed; else _leftPressed = pressed; }
@@ -66,6 +82,8 @@ internal static class AndroidTouchInput
         lock (Sync)
         {
             VirtualKeys.Clear();
+            TapKeys.Clear();
+            _analogX = _analogY = 0f;
             _leftPressed = false;
             _rightPressed = false;
             TextQueue.Clear();
@@ -76,30 +94,17 @@ internal static class AndroidTouchInput
         KeyboardState keyboard, TouchCollection touches, int width, int height, bool isInGame)
     {
         var keys = keyboard.GetPressedKeys().ToList();
-        lock (Sync) keys.AddRange(VirtualKeys);
-        if (isInGame)
+        lock (Sync)
         {
-            var screenW = TouchPanel.DisplayWidth > 0 ? TouchPanel.DisplayWidth : width;
-            var screenH = TouchPanel.DisplayHeight > 0 ? TouchPanel.DisplayHeight : height;
-            var center = new Vector2(screenW * .18f, screenH * .77f);
-            var dead = Math.Max(10f, screenH * .05f);
-            foreach (var touch in touches)
-            {
-                if (touch.State is not (TouchLocationState.Pressed or TouchLocationState.Moved)) continue;
-                if (touch.Position.X >= screenW * .42f || touch.Position.Y <= screenH * .34f) continue;
-                var delta = touch.Position - center;
-                if (Math.Abs(delta.X) > dead)
-                {
-                    keys.Add(delta.X > 0 ? Keys.Right : Keys.Left);
-                    keys.Add(delta.X > 0 ? Keys.D : Keys.A);
-                }
-                if (Math.Abs(delta.Y) > dead)
-                {
-                    keys.Add(delta.Y > 0 ? Keys.Down : Keys.Up);
-                    keys.Add(delta.Y > 0 ? Keys.S : Keys.W);
-                }
-                break;
-            }
+            keys.AddRange(VirtualKeys);
+            keys.AddRange(TapKeys);
+            TapKeys.Clear();
+            // Continuous eight-direction input from Android thumbstick.
+            const float threshold = .26f;
+            if (_analogX < -threshold) { keys.Add(Keys.Left); keys.Add(Keys.A); }
+            else if (_analogX > threshold) { keys.Add(Keys.Right); keys.Add(Keys.D); }
+            if (_analogY < -threshold) { keys.Add(Keys.Up); keys.Add(Keys.W); }
+            else if (_analogY > threshold) { keys.Add(Keys.Down); keys.Add(Keys.S); }
         }
         return new KeyboardState(keys.Distinct().ToArray(), keyboard.CapsLock, keyboard.NumLock);
     }
