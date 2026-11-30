@@ -494,6 +494,15 @@ replace_once(ui, '        sGameCanvas = new Canvas(Skin, "InGame");',
                 : 1f
         };""")
 
+# Surface Intersect alerts above the native Android UI (the Gwen dialog is
+# otherwise hidden behind the Android window).
+replace_once(ui,
+    '        _errorMessages.Enqueue(new KeyValuePair<string, string>(header ?? string.Empty, message));',
+    '''        _errorMessages.Enqueue(new KeyValuePair<string, string>(header ?? string.Empty, message));
+#if ANDROID
+        Intersect.Client.Core.AndroidBridge.NativeAlert(message, header);
+#endif''')
+
 # Intersect's background diagnostic Ping task can crash an Android process when
 # DNS/ICMP is unavailable, even before the player is connected.
 network = root / "Intersect.Network" / "ClientNetwork.cs"
