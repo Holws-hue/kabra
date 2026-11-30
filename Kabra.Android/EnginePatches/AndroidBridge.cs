@@ -334,25 +334,6 @@ public static partial class AndroidBridge
                 global::Android.Views.GravityFlags.Bottom));
         // Keep original GWEN menu and HUD unobstructed. Optional native controls are hidden.
         mobileControls.Visibility = ViewStates.Gone;
-        var controlsToggle = new global::Android.Widget.Button(activity)
-        {
-            Text = "MANDO", TextSize = 11
-        };
-        controlsToggle.SetTextColor(global::Android.Graphics.Color.White);
-        controlsToggle.SetBackgroundColor(global::Android.Graphics.Color.Argb(145, 0, 0, 0));
-        controlsToggle.Click += (_, _) =>
-        {
-            bool show;
-            lock (Sync)
-            {
-                _mobileControlsExpanded = !_mobileControlsExpanded;
-                show = _mobileControlsExpanded;
-            }
-            mobileControls.Visibility = show ? ViewStates.Visible : ViewStates.Gone;
-            Report(show ? "ANDROID_CONTROLS_EXPANDED" : "ANDROID_CONTROLS_COLLAPSED");
-        };
-        panel.AddView(controlsToggle, new global::Android.Widget.LinearLayout.LayoutParams(
-            Dp(activity, 72), Dp(activity, 38)));
         InstallNativeKabraUi(activity, frame);
         panel.BringToFront();
         activity.SetContentView(frame);
@@ -588,6 +569,7 @@ public static partial class AndroidBridge
 
     public static void UpdateMobileControls(bool inGame)
     {
+        if (inGame) RefreshKabraMobileHud();
         AndroidGameActivity? activity;
         global::Android.Widget.LinearLayout? panel;
         bool changed;
@@ -604,7 +586,7 @@ public static partial class AndroidBridge
         activity.RunOnUiThread(() =>
         {
             // Menu needs mouse and keyboard too. Keep overlay accessible before login.
-            panel.Visibility = _mobileControlsExpanded ? ViewStates.Visible : ViewStates.Gone;
+            panel.Visibility = ViewStates.Gone; // V54 native HUD replaces old MANDO overlay
             if (_loginControl != null) _loginControl.Visibility = inGame ? ViewStates.Gone : ViewStates.Visible;
             if (_chatControl != null) _chatControl.Visibility = inGame ? ViewStates.Visible : ViewStates.Gone;
         });
