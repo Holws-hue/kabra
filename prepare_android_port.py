@@ -898,9 +898,21 @@ replace_once(packet_handler,
     '''    public void HandlePacket(IPacketSender packetSender, Intersect.Network.Packets.Server.ChatMsgPacket packet)
     {
 #if ANDROID
+        if (Intersect.Client.Core.AndroidBridge.KabraReceiveProfessionNotice(packet)) return;
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveServerNotice(packet)) return;
 #endif
         ChatboxMsg.AddMessage(''')
+# Original cosmetic store notifications are custom EventDialogPacket records.
+# Swallow only authenticated Skin50 replies, never ordinary NPC dialogs.
+replace_once(packet_handler,
+    '''    public void HandlePacket(IPacketSender packetSender, EventDialogPacket packet)
+    {''',
+    '''    public void HandlePacket(IPacketSender packetSender, EventDialogPacket packet)
+    {
+#if ANDROID
+        if (Intersect.Client.Core.AndroidBridge.KabraReceiveSkinEvent(packet)) return;
+#endif''')
+
 # The native Android movement predictor must match the *accepted* server run
 # mode; no speed change is made until the original Kabra RUN packet arrives.
 entity_src = root / "Intersect.Client.Core" / "Entities" / "Entity.cs"
@@ -918,6 +930,9 @@ for name, dest in [
     ("AndroidMobileHud.cs", root / "Intersect.Client.Core" / "Core" / "AndroidMobileHud.cs"),
     ("AndroidHudVitals.cs", root / "Intersect.Client.Core" / "Core" / "AndroidHudVitals.cs"),
     ("AndroidKabraV56Mechanics.cs", root / "Intersect.Client.Core" / "Core" / "AndroidKabraV56Mechanics.cs"),
+    ("AndroidMapV57.cs", root / "Intersect.Client.Core" / "Core" / "AndroidMapV57.cs"),
+    ("AndroidEconomyV57.cs", root / "Intersect.Client.Core" / "Core" / "AndroidEconomyV57.cs"),
+    ("AndroidNativePagesV57.cs", root / "Intersect.Client.Core" / "Core" / "AndroidNativePagesV57.cs"),
     ("AndroidNativeUi.cs", root / "Intersect.Client.Core" / "Core" / "AndroidNativeUi.cs"),
     ("AndroidTouchInput.cs", root / "Intersect.Client.Core" / "MonoGame" / "Input" / "AndroidTouchInput.cs"),
     ("AndroidGlobalAliases.cs", root / "Intersect.Client.Core" / "Core" / "AndroidGlobalAliases.cs"),
