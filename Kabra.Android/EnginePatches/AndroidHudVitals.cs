@@ -74,7 +74,7 @@ public static partial class AndroidBridge
         chat.AddView(chatTitle, new LinearLayout.LayoutParams(-1, D(20)));
         _kabraChatMessages = NativeText(activity, "", 10, MobileColor.Rgb(243, 235, 216));
         _kabraChatMessages.Gravity = GravityFlags.Top;
-        _kabraChatMessages.MaxLines = 4;
+        _kabraChatMessages.SetMaxLines(4);
         chat.AddView(_kabraChatMessages, new LinearLayout.LayoutParams(-1, 0, 1f));
         var chatSend = MobileAction(activity, "ESCRIBIR MENSAJE", NativeOpenChat);
         chat.AddView(chatSend, new LinearLayout.LayoutParams(-1, D(27)));
