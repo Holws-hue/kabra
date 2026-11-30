@@ -295,7 +295,7 @@ public static partial class AndroidBridge
             @"(?<![\w:.])(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?![\w.])", replacement);
         message = System.Text.RegularExpressions.Regex.Replace(message,
             @"(?<![\w:])(?:[0-9a-fA-F]{0,4}:){2,}[0-9a-fA-F:.%]+", replacement);
-        return System.Text.RegularExpressions.Regex.Replace(message, @"\b(?:55400|55410)\b", replacement);
+        return System.Text.RegularExpressions.Regex.Replace(message, @"\b(?:55400|55410|38812)\b", replacement);
     }
 
     public static void NativeAlert(string message, string? title = null)

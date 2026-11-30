@@ -14,7 +14,7 @@ namespace Kabra.Android;
 /// Server selection screen supporting LAN IPv4 and public DNS endpoints.
 /// Assets are extracted asynchronously so users see progress instead of a frozen button.
 /// </summary>
-[Activity(Label = "KabraGames V60.1", MainLauncher = true,
+[Activity(Label = "KabraGames V60.2", MainLauncher = true,
     ScreenOrientation = ScreenOrientation.Landscape,
     ConfigurationChanges = ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden |
                            ConfigChanges.Orientation | ConfigChanges.ScreenSize)]
@@ -23,7 +23,7 @@ public sealed class MainActivity : AndroidGameActivity
     private const string PrefsFile = "kabra_lan";
     private const string AssetMarker = ".kabra-assets-ready-v60-ui";
     private const string FixedHost = "523.ddns.net";
-    private const ushort FixedPort = 55410;
+    private const ushort FixedPort = 38812;
     private global::Android.Widget.EditText? _host;
     private global::Android.Widget.EditText? _port;
     private global::Android.Widget.TextView? _message;
