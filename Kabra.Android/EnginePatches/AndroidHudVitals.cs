@@ -250,8 +250,8 @@ public static partial class AndroidBridge
             _kabraLastX = snapshot.X;
             _kabraLastY = snapshot.Y;
             _kabraRadarView?.SetMap(snapshot.MapId, snapshot.X, snapshot.Y,
-                Intersect.Configuration.Options.Instance.Map.MapWidth,
-                Intersect.Configuration.Options.Instance.Map.MapHeight);
+                global::Intersect.Options.Instance.Map.MapWidth,
+                global::Intersect.Options.Instance.Map.MapHeight);
             KabraRefreshNativePages();
         });
     }
