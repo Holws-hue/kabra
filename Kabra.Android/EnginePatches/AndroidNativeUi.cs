@@ -569,7 +569,7 @@ public static partial class AndroidBridge
         var actions = new LinearLayout(activity) { Orientation = Orientation.Vertical };
         var row1 = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
         foreach (var (text, key) in new[] {
-            ("ATQ", Keys.Space), ("USAR", Keys.E), ("BOL", Keys.I), ("MAP", Keys.M)
+            ("ATQ", Keys.E), ("TOMAR", Keys.Space), ("BOL", Keys.I), ("MIS", Keys.L)
         })
             row1.AddView(NativeVirtualKey(activity, text, key),
                 new LinearLayout.LayoutParams(Dp(activity, 49), Dp(activity, 38)));
