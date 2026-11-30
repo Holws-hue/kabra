@@ -24,6 +24,8 @@ public static partial class AndroidBridge
     private static FrameLayout? _nativeMenuLayer;
     private static FrameLayout? _nativeGameLayer;
     private static LinearLayout? _nativeForm;
+    private static LinearLayout? _nativeMenuColumns;
+    private static LinearLayout? _nativeRoster;
     private static TextView? _nativeFeedback;
     private static EditText? _nativeUser;
     private static EditText? _nativePassword;
@@ -34,8 +36,9 @@ public static partial class AndroidBridge
     private static Spinner? _nativeClassSpinner;
     private static RadioGroup? _nativeGenderGroup;
     private static string[] _nativeClasses = Array.Empty<string>();
-    private static (int Index, string Name, int Level, string Class)[] _nativeCharacters =
-        Array.Empty<(int, string, int, string)>();
+    private static (int Index, string Name, int Level, string Class, string Face)[] _nativeCharacters =
+        Array.Empty<(int, string, int, string, string)>();
+    private static int _nativeSelectedSlot = -1;
     private static string _nativePage = "login";
     private static bool _nativeControlsEnabled = true;
 
@@ -173,6 +176,7 @@ public static partial class AndroidBridge
         main.AddView(header, new LinearLayout.LayoutParams(-1, Dp(activity, 45)));
 
         var columns = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        _nativeMenuColumns = columns;
         var left = new LinearLayout(activity) { Orientation = Orientation.Vertical };
         left.Background = NativeBackground(activity);
         left.SetPadding(Dp(activity, 11), Dp(activity, 5),
@@ -261,6 +265,8 @@ public static partial class AndroidBridge
         columns.AddView(spacer, new LinearLayout.LayoutParams(Dp(activity, 7), 1));
         columns.AddView(right, new LinearLayout.LayoutParams(0, -1, 0.95f));
         main.AddView(columns, new LinearLayout.LayoutParams(-1, 0, 1f));
+        _nativeRoster = new LinearLayout(activity) { Orientation = Orientation.Vertical, Visibility = ViewStates.Gone };
+        main.AddView(_nativeRoster, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         var footer = NativeText(activity,
             "KABRA ONLINE  •  MÓVIL  |  Usá los controles táctiles dentro del juego",
@@ -322,14 +328,15 @@ public static partial class AndroidBridge
         });
     }
 
-    public static void NativeShowCharacters((int index, string name, int level, string className)[] characters)
+    public static void NativeShowCharacters((int index, string name, int level, string className, string face)[] characters)
     {
         var activity = _nativeActivity;
         if (activity == null) return;
-        _nativeCharacters = characters.Select(c =>
-            (c.index, c.name, c.level, c.className)).ToArray();
         activity.RunOnUiThread(() =>
         {
+            _nativeCharacters = characters.Select(c => (c.index, c.name, c.level, c.className, c.face)).ToArray();
+            if (!_nativeCharacters.Any(c => c.Index == _nativeSelectedSlot && !string.IsNullOrWhiteSpace(c.Name)))
+                _nativeSelectedSlot = Array.FindIndex(_nativeCharacters, c => !string.IsNullOrWhiteSpace(c.Name));
             _nativePage = "characters";
             NativeBuildForm();
         });
@@ -351,7 +358,11 @@ public static partial class AndroidBridge
     {
         var activity = _nativeActivity;
         var panel = _nativeForm;
-        if (activity == null || panel == null) return;
+        if (activity == null || panel == null || _nativeRoster == null || _nativeMenuColumns == null) return;
+        var showRoster = _nativePage == "characters";
+        _nativeMenuColumns.Visibility = showRoster ? ViewStates.Gone : ViewStates.Visible;
+        _nativeRoster.Visibility = showRoster ? ViewStates.Visible : ViewStates.Gone;
+        if (showRoster) panel = _nativeRoster;
         panel.RemoveAllViews();
         _nativeFeedback = null;
         _nativeUser = null;
@@ -451,41 +462,83 @@ public static partial class AndroidBridge
 
     private static void NativeBuildCharacters(AndroidGameActivity activity, LinearLayout panel)
     {
-        panel.AddView(NativeText(activity, "ELEGÍ TU PERSONAJE", 13,
-            MobileColor.Rgb(237, 195, 141), true));
-        var count = 0;
-        foreach (var character in _nativeCharacters)
+        var title = NativeText(activity, "Elegí tu personaje", 19, MobileColor.Rgb(248, 219, 171), true);
+        title.Gravity = GravityFlags.Center;
+        panel.AddView(title, new LinearLayout.LayoutParams(-1, Dp(activity, 33)));
+
+        var rail = new HorizontalScrollView(activity) { FillViewport = true };
+        var slots = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        slots.SetGravity(GravityFlags.Center);
+        foreach (var slot in _nativeCharacters)
         {
-            if (string.IsNullOrWhiteSpace(character.Name)) continue;
-            var index = character.Index;
-            var play = NativeButton(activity,
-                character.Name + "  ·  Nv. " + character.Level + "  ·  " + character.Class, true);
-            play.Click += (_, _) =>
+            var empty = string.IsNullOrWhiteSpace(slot.Name);
+            var card = NativeButton(activity, empty ? "＋  Vacío" : slot.Name, slot.Index == _nativeSelectedSlot);
+            card.Click += (_, _) =>
             {
-                NativeStatus("Entrando al mundo con " + character.Name + "...");
-                GameInputQueue.Enqueue(() =>
-                    Intersect.Client.Interface.Interface.MenuUi?.MainMenu?.AndroidPlayCharacter(index));
+                if (empty) { NativeCreateFromRoster(); return; }
+                _nativeSelectedSlot = slot.Index;
+                NativeBuildForm();
             };
-            NativeAddAction(activity, panel, play);
-            count++;
+            var size = new LinearLayout.LayoutParams(Dp(activity, 126), Dp(activity, 42)) { RightMargin = Dp(activity, 6) };
+            slots.AddView(card, size);
         }
-        if (count == 0)
-            panel.AddView(NativeText(activity, "Aún no tenés personajes.", 12));
-        var create = NativeButton(activity, "NUEVO PERSONAJE");
-        create.Click += (_, _) =>
+        rail.AddView(slots);
+        panel.AddView(rail, new LinearLayout.LayoutParams(-1, Dp(activity, 47)));
+
+        var selected = _nativeCharacters.FirstOrDefault(c => c.Index == _nativeSelectedSlot);
+        var hasCharacter = !string.IsNullOrWhiteSpace(selected.Name);
+        var showcase = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        showcase.SetGravity(GravityFlags.Center);
+        showcase.SetPadding(Dp(activity, 18), Dp(activity, 7), Dp(activity, 18), Dp(activity, 7));
+        showcase.Background = NativeBackground(activity);
+        var stats = new LinearLayout(activity) { Orientation = Orientation.Vertical };
+        var face = hasCharacter && !string.IsNullOrWhiteSpace(selected.Face) ? MobileBitmap("faces/" + selected.Face) : null;
+        if (face != null)
         {
-            NativeStatus("Solicitando creación de personaje...");
-            GameInputQueue.Enqueue(() =>
-                Intersect.Client.Interface.Interface.MenuUi?.MainMenu?.AndroidRequestNewCharacter());
-        };
-        NativeAddAction(activity, panel, create);
-        var logout = NativeButton(activity, "CERRAR SESIÓN");
+            var portrait = new ImageView(activity);
+            portrait.SetImageBitmap(face);
+            portrait.SetScaleType(ImageView.ScaleType.FitCenter);
+            portrait.SetPadding(0, 0, Dp(activity, 15), 0);
+            showcase.AddView(portrait, new LinearLayout.LayoutParams(Dp(activity, 108), -1));
+        }
+        stats.AddView(NativeText(activity, hasCharacter ? selected.Name : "Todavía no tenés personajes",
+            22, MobileColor.Rgb(247, 224, 184), true));
+        if (hasCharacter)
+            stats.AddView(NativeText(activity, $"{selected.Class}  ·  Nivel {selected.Level}", 14));
+        showcase.AddView(stats, new LinearLayout.LayoutParams(-2, -2));
+        var previewSize = new LinearLayout.LayoutParams(-1, 0, 1f)
+        { LeftMargin = Dp(activity, 16), RightMargin = Dp(activity, 16), BottomMargin = Dp(activity, 7) };
+        panel.AddView(showcase, previewSize);
+
+        var actions = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        var logout = NativeButton(activity, "Cerrar sesión");
         logout.Click += (_, _) => GameInputQueue.Enqueue(() =>
         {
             Intersect.Client.Core.Main.Logout(false, skipFade: true);
             NativeShowLogin();
         });
-        NativeAddAction(activity, panel, logout);
+        actions.AddView(logout, new LinearLayout.LayoutParams(0, Dp(activity, 42), 1f));
+        var create = NativeButton(activity, "Crear personaje", !hasCharacter);
+        create.Enabled = _nativeCharacters.Length == 0 || _nativeCharacters.Any(c => string.IsNullOrWhiteSpace(c.Name));
+        create.Click += (_, _) => NativeCreateFromRoster();
+        actions.AddView(create, new LinearLayout.LayoutParams(0, Dp(activity, 42), 1f));
+        var play = NativeButton(activity, "Entrar al mundo", true);
+        play.Enabled = hasCharacter;
+        play.Click += (_, _) =>
+        {
+            NativeStatus("Entrando con " + selected.Name + "…");
+            GameInputQueue.Enqueue(() =>
+                Intersect.Client.Interface.Interface.MenuUi?.MainMenu?.AndroidPlayCharacter(selected.Index));
+        };
+        actions.AddView(play, new LinearLayout.LayoutParams(0, Dp(activity, 42), 1.35f));
+        panel.AddView(actions);
+    }
+
+    private static void NativeCreateFromRoster()
+    {
+        NativeStatus("Cargando creación de personaje…");
+        GameInputQueue.Enqueue(() =>
+            Intersect.Client.Interface.Interface.MenuUi?.MainMenu?.AndroidRequestNewCharacter());
     }
 
     private static void NativeBuildCreator(AndroidGameActivity activity, LinearLayout panel)
@@ -656,3 +709,4 @@ public static partial class AndroidBridge
         _nativePage = "login";
     }
 }
+

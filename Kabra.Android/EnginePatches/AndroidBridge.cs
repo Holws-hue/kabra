@@ -573,7 +573,7 @@ public static partial class AndroidBridge
     public static void UpdateMobileControls(bool inGame)
     {
         KabraTickProtocol(inGame);
-        KabraSkinTick(inGame);
+        KabraInventoryCoinsTick(inGame);
         KabraTickMarket();
         KabraTickHousing();
         WantedTick();

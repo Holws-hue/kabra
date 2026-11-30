@@ -31,6 +31,12 @@ public static partial class AndroidBridge
     private static readonly Dictionary<string, TextView> KabraStatusReadouts = new();
     private static long _kabraUiNextRefresh;
     private static TextView? _kabraChatMessages;
+    private static LinearLayout? _kabraChatPanel;
+    private static bool _kabraChatVisible = true;
+    private static LinearLayout? _kabraPlayerPanel;
+    private static LinearLayout? _kabraTargetPanel;
+    private static TextView? _kabraTargetTitle;
+    private static ProgressBar? _kabraTargetHp;
     private static ScrollView? _kabraChatScroll;
     private static TextView? _kabraRadarMapLabel;
     private static KabraNativeRadarView? _kabraRadarView;
@@ -45,6 +51,7 @@ public static partial class AndroidBridge
 
         // PlayerBox: real vitals sourced from Intersect.Client.General.Globals.Me.
         var player = new LinearLayout(activity) { Orientation = Orientation.Vertical };
+        _kabraPlayerPanel = player;
         player.SetPadding(D(10), D(6), D(10), D(6));
         player.Background = NativeBackground(activity);
         _kabraPlayerTitle = NativeText(activity, "KABRA · CARGANDO PERSONAJE", 12,
@@ -78,27 +85,51 @@ public static partial class AndroidBridge
         pParams.TopMargin = D(8);
         hud.AddView(player, pParams);
 
-        // Chat is legible even when desktop XNB fonts have older type readers.
+        var target = new LinearLayout(activity) { Orientation = Orientation.Vertical, Visibility = ViewStates.Gone };
+        target.SetPadding(D(9), D(4), D(9), D(4));
+        target.Background = NativeBackground(activity);
+        _kabraTargetPanel = target;
+        _kabraTargetTitle = NativeText(activity, "", 12, MobileColor.Rgb(242, 206, 147), true);
+        target.AddView(_kabraTargetTitle, new LinearLayout.LayoutParams(-1, D(26)));
+        _kabraTargetHp = MakeKabraVitalBar(activity, MobileColor.Rgb(221, 72, 79));
+        target.AddView(_kabraTargetHp, new LinearLayout.LayoutParams(-1, D(6)));
+        var targetPosition = new FrameLayout.LayoutParams(D(164), D(44), GravityFlags.Top | GravityFlags.CenterHorizontal);
+        targetPosition.TopMargin = D(11);
+        hud.AddView(target, targetPosition);
+
         var chat = new LinearLayout(activity) { Orientation = Orientation.Vertical };
+        _kabraChatPanel = chat;
+        _kabraChatVisible = KabraMobilePreferences(activity)?.GetBoolean("chat_visible", true) ?? true;
+        chat.Visibility = _kabraChatVisible ? ViewStates.Visible : ViewStates.Gone;
         chat.Background = NativeBackground(activity);
         chat.SetPadding(D(7), D(4), D(7), D(4));
-        var chatTitle = NativeText(activity, "CHAT  ·  TODOS LOS CANALES", 10,
-            MobileColor.Rgb(225, 199, 148), true);
-        chatTitle.Click += (_, _) => NativeOpenChat();
-        chat.AddView(chatTitle, new LinearLayout.LayoutParams(-1, D(20)));
-        _kabraChatMessages = NativeText(activity, "", 12, MobileColor.Rgb(243, 235, 216));
+        var chatHeader = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        var chatTitle = NativeText(activity, "Chat", 11, MobileColor.Rgb(225, 199, 148), true);
+        chatHeader.AddView(chatTitle, new LinearLayout.LayoutParams(0, D(28), 1f));
+        var closeChat = MobileAction(activity, "Ocultar", KabraToggleChat);
+        chatHeader.AddView(closeChat, new LinearLayout.LayoutParams(D(70), D(28)));
+        chat.AddView(chatHeader);
+        _kabraChatMessages = NativeText(activity, "", 11, MobileColor.Rgb(243, 235, 216));
         _kabraChatMessages.Gravity = GravityFlags.Start | GravityFlags.Top;
         _kabraChatMessages.SetPadding(D(3), D(2), D(3), D(2));
         _kabraChatScroll = new ScrollView(activity);
         _kabraChatScroll.AddView(_kabraChatMessages, new ScrollView.LayoutParams(-1, -2));
         chat.AddView(_kabraChatScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        var chatSend = MobileAction(activity, "ESCRIBIR MENSAJE", NativeOpenChat);
-        chat.AddView(chatSend, new LinearLayout.LayoutParams(-1, D(27)));
-        var chatParams = new FrameLayout.LayoutParams(D(252), D(120),
-            GravityFlags.Right | GravityFlags.Bottom);
-        chatParams.RightMargin = D(166);
-        chatParams.BottomMargin = D(83);
+        chat.AddView(MobileAction(activity, "Escribir", NativeOpenChat), new LinearLayout.LayoutParams(-1, D(30)));
+        var chatParams = new FrameLayout.LayoutParams(D(220), D(108), GravityFlags.Left | GravityFlags.Bottom);
+        chatParams.LeftMargin = D(133);
+        chatParams.BottomMargin = D(76);
         hud.AddView(chat, chatParams);
+
+        var zoom = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+        zoom.AddView(MobileAction(activity, "−", () => KabraShiftCamera(activity, -1)), new LinearLayout.LayoutParams(D(36), D(33)));
+        zoom.AddView(MobileAction(activity, "1×", () => KabraShiftCamera(activity, 0)), new LinearLayout.LayoutParams(D(45), D(33)));
+        zoom.AddView(MobileAction(activity, "+", () => KabraShiftCamera(activity, 1)), new LinearLayout.LayoutParams(D(36), D(33)));
+        var zoomParams = new FrameLayout.LayoutParams(-2, D(33), GravityFlags.Right | GravityFlags.Top);
+        zoomParams.RightMargin = D(12);
+        zoomParams.TopMargin = D(169);
+        hud.AddView(zoom, zoomParams);
+        _kabraCameraStep = Math.Clamp(KabraMobilePreferences(activity)?.GetInt("camera_step", 0) ?? 0, -2, 4);
 
         // Native circular compass/radar. Position comes from the actual player.
         // This is not a fabricated terrain map; a full tile minimap requires
@@ -197,7 +228,8 @@ public static partial class AndroidBridge
 
     private readonly record struct KabraNativeVitalsSnapshot(
         string Name, int Level, long Hp, long MaxHp, long Mp, long MaxMp,
-        long Experience, string Map, Guid MapId, int X, int Y, string Chat);
+        long Experience, string Map, Guid MapId, int X, int Y, string Chat,
+        Guid PlayerId, string Target, long TargetHp, long TargetMaxHp);
 
     private static void RefreshKabraNativeInfo()
     {
@@ -214,16 +246,29 @@ public static partial class AndroidBridge
 
         var mapName = Intersect.Client.Maps.MapInstance.Get(me.MapId)?.Name ?? "Mapa desconocido";
         var messages = Intersect.Client.Interface.Game.Chat.ChatboxMsg.GetMessages();
-        var last = string.Join("\n", messages.TakeLast(12)
-            .Select(x => x.Message).Where(x => !string.IsNullOrWhiteSpace(x)));
+        var last = string.Join("\n", messages.TakeLast(32)
+            .Where(x => x.Type != global::Intersect.Enums.ChatMessageType.Notice ||
+                !x.Message.StartsWith("[KABRA_BESTIARY_V1]", StringComparison.Ordinal))
+            .Select(x => x.Message).Where(x => !string.IsNullOrWhiteSpace(x)).TakeLast(12));
+        var target = me.TargetId != Guid.Empty && me.TargetId != me.Id
+            ? me.TargetBox?.MyEntity as global::Intersect.Client.Entities.Entity : null;
         var snapshot = new KabraNativeVitalsSnapshot(
             me.Name ?? "", me.Level, me.Vital[hp], me.MaxVital[hp],
             me.Vital[mp], me.MaxVital[mp], me.Experience,
-            mapName, me.MapId, me.X, me.Y, last);
+            mapName, me.MapId, me.X, me.Y, last, me.Id,
+            target?.Name ?? "", target?.Vital.ElementAtOrDefault(hp) ?? 0,
+            target?.MaxVital.ElementAtOrDefault(hp) ?? 0);
         var kabraState = KabraGetSnapshot();
         activity.RunOnUiThread(() =>
         {
             if (_kabraPlayerTitle == null) return;
+            KabraApplyMobileLooks(activity, snapshot.PlayerId);
+            if (_kabraTargetPanel != null && _kabraTargetTitle != null && _kabraTargetHp != null)
+            {
+                _kabraTargetPanel.Visibility = snapshot.Target.Length > 0 ? ViewStates.Visible : ViewStates.Gone;
+                _kabraTargetTitle.Text = snapshot.Target;
+                _kabraTargetHp.Progress = PercentKabra(snapshot.TargetHp, snapshot.TargetMaxHp);
+            }
             _kabraPlayerTitle.Text = snapshot.Name + "  ·  NIVEL " + snapshot.Level;
             _kabraHpText!.Text = $"HP  {snapshot.Hp:N0} / {snapshot.MaxHp:N0}";
             _kabraMpText!.Text = $"MP  {snapshot.Mp:N0} / {snapshot.MaxMp:N0}";
@@ -294,6 +339,35 @@ public static partial class AndroidBridge
             oxygenPercent is >= 0 and <= 25);
     }
 
+    private static volatile int _kabraCameraStep;
+
+    public static float KabraCameraScale(float baseline) =>
+        baseline * (_kabraCameraStep switch
+        {
+            -2 => 0.80f,
+            -1 => 0.90f,
+             1 => 1.15f,
+             2 => 1.30f,
+             3 => 1.45f,
+             4 => 1.60f,
+             _ => 1f
+        });
+
+    private static void KabraShiftCamera(AndroidGameActivity activity, int delta)
+    {
+        _kabraCameraStep = delta == 0 ? 0 : Math.Clamp(_kabraCameraStep + delta, -2, 4);
+        KabraMobilePreferences(activity)?.Edit()?.PutInt("camera_step", _kabraCameraStep)?.Apply();
+    }
+
+    private static void KabraToggleChat()
+    {
+        var activity = _nativeActivity;
+        if (activity == null || _kabraChatPanel == null) return;
+        _kabraChatVisible = !_kabraChatVisible;
+        _kabraChatPanel.Visibility = _kabraChatVisible ? ViewStates.Visible : ViewStates.Gone;
+        KabraMobilePreferences(activity)?.Edit()?.PutBoolean("chat_visible", _kabraChatVisible)?.Apply();
+    }
+
     private static int PercentKabra(long value, long max)
         => max <= 0 ? 0 : (int)Math.Clamp(1000d * value / max, 0, 1000);
 
@@ -310,6 +384,11 @@ public static partial class AndroidBridge
         KabraStatusReadouts.Clear();
         _kabraUiNextRefresh = 0;
         _kabraChatMessages = null;
+        _kabraChatPanel = null;
+        _kabraPlayerPanel = null;
+        _kabraTargetPanel = null;
+        _kabraTargetTitle = null;
+        _kabraTargetHp = null;
         _kabraChatScroll = null;
         _kabraRadarMapLabel = null;
         _kabraRadarView = null;

@@ -827,14 +827,15 @@ replace_once(main_menu_src,'    private readonly LoginWindow _loginWindow;',
     public void AndroidReturnToCharacters()
     {
         _createCharacterWindow.Hide();
-        SelectCharacterWindow.Show();
+        SelectCharacterWindow.Hide();
         AndroidBridge.NativeShowCharacters(
             (SelectCharacterWindow.Characters ?? Array.Empty<Character>())
             .Select((ch, i) => (
                 index: i,
                 name: ch?.Name ?? "",
                 level: ch?.Level ?? 0,
-                className: ch?.Class ?? ""
+                className: ch?.Class ?? "",
+                face: ch?.Face ?? ""
             )).ToArray());
     }
 #endif""")
@@ -851,13 +852,15 @@ replace_once(main_menu_src,
     '        mShouldOpenCharacterSelection = false;\n    }\n\n    public void NotifyOpenCharacterCreation()',
     '''        mShouldOpenCharacterSelection = false;
 #if ANDROID
+        SelectCharacterWindow.Hide();
         AndroidBridge.NativeShowCharacters(
             (SelectCharacterWindow.Characters ?? Array.Empty<Character>())
             .Select((ch, i) => (
                 index: i,
                 name: ch?.Name ?? "",
                 level: ch?.Level ?? 0,
-                className: ch?.Class ?? ""
+                className: ch?.Class ?? "",
+                face: ch?.Face ?? ""
             )).ToArray());
 #endif
     }
@@ -899,13 +902,13 @@ replace_once(packet_handler,
     {
 #if ANDROID
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveHousingPacket(packet)) return;
+        if (Intersect.Client.Core.AndroidBridge.KabraReceiveBestiary(packet)) return;
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveWantedPacket(packet)) return;
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveProfessionNotice(packet)) return;
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveServerNotice(packet)) return;
 #endif
         ChatboxMsg.AddMessage(''')
-# Original cosmetic store notifications are custom EventDialogPacket records.
-# Swallow only authenticated Skin50 replies, never ordinary NPC dialogs.
+# Route Subastas through its private event packet before ordinary NPC dialogs.
 replace_once(packet_handler,
     '''    public void HandlePacket(IPacketSender packetSender, EventDialogPacket packet)
     {''',
@@ -913,7 +916,6 @@ replace_once(packet_handler,
     {
 #if ANDROID
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveMarketPacket(packet)) return;
-        if (Intersect.Client.Core.AndroidBridge.KabraReceiveSkinEvent(packet)) return;
 #endif''')
 
 # The native Android movement predictor must match the *accepted* server run
@@ -961,6 +963,31 @@ for tile in ("target", "componentTarget"):
                  f"KabraCheckMovement({tile}, ref blockedBy)")
 
 graphics_src = root / "Intersect.Client.Core" / "Core" / "Graphics.cs"
+graphics_text = graphics_src.read_text(encoding="utf-8")
+world_scale = "Globals.Database.WorldZoom"
+world_default = "(Globals.Database?.WorldZoom ?? 1)"
+assert world_scale in graphics_text and world_default in graphics_text
+graphics_text = graphics_text.replace(world_scale, "KabraWorldScale").replace(world_default, "KabraWorldScale")
+graphics_text = graphics_text.replace("    public static FloatRect WorldViewport",
+    """    private static float KabraWorldScale
+    {
+        get
+        {
+            var baseline = Globals.Database?.WorldZoom ?? 1;
+#if ANDROID
+            return AndroidBridge.KabraCameraScale(baseline);
+#else
+            return baseline;
+#endif
+        }
+    }
+
+    public static FloatRect WorldViewport""", 1)
+graphics_src.write_text(graphics_text, encoding="utf-8")
+replace_once(player_src, "        TargetBox?.Update();", """        TargetBox?.Update();
+#if ANDROID
+        if (Globals.Me == this) TargetBox?.Hide();
+#endif""")
 for draw_state, decor in (("GroundLayers", "false"), ("AbovePlayer", "true")):
     hook = f"        Globals.OnGameDraw(DrawStates.{draw_state}, deltaTime);"
     replace_once(graphics_src, hook, f"""#if ANDROID
@@ -980,6 +1007,8 @@ for name, dest in [
     ("AndroidMarketV58.cs", root / "Intersect.Client.Core" / "Core" / "AndroidMarketV58.cs"),
     ("AndroidHousingV58.cs", root / "Intersect.Client.Core" / "Core" / "AndroidHousingV58.cs"),
     ("AndroidJournalV58.cs", root / "Intersect.Client.Core" / "Core" / "AndroidJournalV58.cs"),
+    ("AndroidLooksV59.cs", root / "Intersect.Client.Core" / "Core" / "AndroidLooksV59.cs"),
+    ("AndroidBestiaryV59.cs", root / "Intersect.Client.Core" / "Core" / "AndroidBestiaryV59.cs"),
     ("AndroidNativeUi.cs", root / "Intersect.Client.Core" / "Core" / "AndroidNativeUi.cs"),
     ("AndroidTouchInput.cs", root / "Intersect.Client.Core" / "MonoGame" / "Input" / "AndroidTouchInput.cs"),
     ("AndroidGlobalAliases.cs", root / "Intersect.Client.Core" / "Core" / "AndroidGlobalAliases.cs"),

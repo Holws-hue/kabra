@@ -28,13 +28,6 @@ public static partial class AndroidBridge
     private static long _kabraInventoryNextRefresh;
     private static LinearLayout? _kabraInventoryContents;
     private static KabraItemNative[] _kabraInventoryRows = Array.Empty<KabraItemNative>();
-    private static global::Android.App.AlertDialog? _kabraSkinsDialog;
-    private static TextView? _kabraSkinTitle, _kabraSkinPrice, _kabraSkinWallet, _kabraSkinStatus;
-    private static ImageView? _kabraSkinPreviewSelf, _kabraSkinPreviewTarget;
-    private static MobileButton? _kabraSkinBuy, _kabraSkinEquip, _kabraSkinClear;
-    private static bool _kabraSkinTheme;
-    private static int _kabraSkinIndex;
-
     private readonly record struct KabraItemNative(int Slot, Guid Id, string Name, string Icon, int Quantity, bool Equipped);
     private readonly record struct KabraCharacterNative(
         string Name, string Class, string Face, int Level, int Attack,
@@ -91,7 +84,6 @@ public static partial class AndroidBridge
             var snapshot = KabraCaptureCharacter();
             var activity = _nativeActivity;
             if (snapshot == null || activity == null) return;
-            KabraSkinRequestState();
             activity.RunOnUiThread(() => KabraShowInventoryPage(activity, snapshot.Value));
         });
     }
@@ -145,16 +137,21 @@ public static partial class AndroidBridge
 
         var tabs = new HorizontalScrollView(activity) { HorizontalScrollBarEnabled = false };
         var tabRow = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
-        foreach (var section in new[] { "Ficha", "Equipo", "Profesiones", "Vestuario", "Diseños", "Bestiario" })
+        foreach (var section in new[] { "Ficha", "Equipo", "Profesiones", "Vestuario", "Bestiario" })
         {
             var button = NativeButton(activity, section, section == tab);
             button.TextSize = 10;
             button.Click += (_, _) =>
             {
-                if (section is "Vestuario" or "Diseños")
+                if (section == "Vestuario")
                 {
                     _kabraCharacterDialog?.Dismiss();
-                    KabraOpenSkinShop(false);
+                    KabraOpenMobileLooks();
+                }
+                else if (section == "Bestiario")
+                {
+                    _kabraCharacterDialog?.Dismiss();
+                    KabraOpenBestiary();
                 }
                 else KabraOpenNativeCharacter(section);
             };
@@ -220,23 +217,6 @@ public static partial class AndroidBridge
             sync.Click += (_, _) => KabraRequestProfessions();
             body.AddView(sync, new LinearLayout.LayoutParams(-1, Dp(activity, 35)));
         }
-        else if (tab == "Bestiario")
-        {
-            body.AddView(KabraText(activity, "BESTIARIO DE KABRA", 13, true));
-            body.AddView(KabraText(activity,
-                "El bestiario de Windows depende del módulo Kabra.Bestiary.Client. " +
-                "Su registro completo de criaturas está pendiente de portar. " +
-                "Podés abrir la ficha clásica del juego para consultar los apartados ya disponibles.", 11));
-            var classic = NativeButton(activity, "ABRIR FICHA CLÁSICA");
-            classic.Click += (_, _) =>
-            {
-                _kabraCharacterDialog?.Dismiss();
-                GameInputQueue.Enqueue(() => Intersect.Client.Interface.Interface.GameUi?.
-                    GameMenu?.ToggleCharacterWindow());
-            };
-            body.AddView(classic, new LinearLayout.LayoutParams(-1, Dp(activity, 36)));
-        }
-
         var screenH = activity.Resources?.DisplayMetrics?.HeightPixels ?? 900;
         root.AddView(KabraScroll(activity, body,
             Math.Clamp((int)(screenH / (activity.Resources?.DisplayMetrics?.Density ?? 1f))
@@ -368,184 +348,6 @@ public static partial class AndroidBridge
         }
     }
 
-    internal static void KabraOpenSkinShop(bool themes)
-    {
-        var activity = _nativeActivity;
-        if (activity == null) return;
-        KabraSkinRequestState();
-        activity.RunOnUiThread(() => KabraShowSkinShopPage(activity, themes));
-    }
-
-    private static void KabraShowSkinShopPage(
-        global::Microsoft.Xna.Framework.AndroidGameActivity activity, bool theme)
-    {
-        _kabraSkinsDialog?.Dismiss();
-        _kabraSkinTheme = theme;
-        var wallet = KabraGetWalletSnapshot();
-        _kabraSkinIndex = theme ? Math.Max(0, wallet.EquippedTheme - 100) : wallet.EquippedPanel;
-        var root = KabraPanel(activity);
-        var title = KabraText(activity,
-            "VESTUARIO · DISEÑOS DE FICHA Y OBJETIVO", 14, true);
-        title.Gravity = GravityFlags.Center;
-        root.AddView(title, new LinearLayout.LayoutParams(-1, Dp(activity, 28)));
-
-        var tabs = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
-        var panels = NativeButton(activity, "FICHA + TARGETBOX", !theme);
-        var themes = NativeButton(activity, "TEMAS VISUALES", theme);
-        panels.Click += (_, _) =>
-        {
-            _kabraSkinTheme = false;
-            _kabraSkinIndex = 0;
-            KabraPaintSkinShop();
-        };
-        themes.Click += (_, _) =>
-        {
-            _kabraSkinTheme = true;
-            _kabraSkinIndex = 0;
-            KabraPaintSkinShop();
-        };
-        tabs.AddView(panels, new LinearLayout.LayoutParams(0, Dp(activity, 34), 1f));
-        tabs.AddView(themes, new LinearLayout.LayoutParams(0, Dp(activity, 34), 1f));
-        root.AddView(tabs);
-        _kabraSkinTitle = KabraText(activity, "", 12, true);
-        _kabraSkinTitle.Gravity = GravityFlags.Center;
-        root.AddView(_kabraSkinTitle, new LinearLayout.LayoutParams(-1, Dp(activity, 24)));
-        var previews = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
-        _kabraSkinPreviewSelf = new ImageView(activity);
-        _kabraSkinPreviewTarget = new ImageView(activity);
-        _kabraSkinPreviewSelf.SetScaleType(ImageView.ScaleType.FitCenter);
-        _kabraSkinPreviewTarget.SetScaleType(ImageView.ScaleType.FitCenter);
-        previews.AddView(_kabraSkinPreviewSelf,
-            new LinearLayout.LayoutParams(0, Dp(activity, 91), 1f));
-        previews.AddView(_kabraSkinPreviewTarget,
-            new LinearLayout.LayoutParams(0, Dp(activity, 91), 1f));
-        root.AddView(previews);
-        var previewLabels = KabraText(activity,
-            "VISTA PREVIA: MI PANEL                     TARGET / OBJETIVO", 9);
-        previewLabels.Gravity = GravityFlags.Center;
-        root.AddView(previewLabels, new LinearLayout.LayoutParams(-1, Dp(activity, 20)));
-        var nav = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
-        var prev = NativeButton(activity, "◀ ANTERIOR");
-        var next = NativeButton(activity, "SIGUIENTE ▶");
-        prev.Click += (_, _) =>
-        {
-            var catalog = _kabraSkinTheme ? KabraThemeCatalog : KabraPanelCatalog;
-            _kabraSkinIndex = (_kabraSkinIndex + catalog.Length - 1) % catalog.Length;
-            KabraPaintSkinShop();
-        };
-        next.Click += (_, _) =>
-        {
-            var catalog = _kabraSkinTheme ? KabraThemeCatalog : KabraPanelCatalog;
-            _kabraSkinIndex = (_kabraSkinIndex + 1) % catalog.Length;
-            KabraPaintSkinShop();
-        };
-        nav.AddView(prev, new LinearLayout.LayoutParams(0, Dp(activity, 37), 1f));
-        nav.AddView(next, new LinearLayout.LayoutParams(0, Dp(activity, 37), 1f));
-        root.AddView(nav);
-
-        _kabraSkinPrice = KabraText(activity, "CONSULTANDO PRECIO...", 12, true);
-        _kabraSkinWallet = KabraText(activity, "MONEDERO · esperando servidor", 10);
-        _kabraSkinStatus = KabraText(activity, "Cargando diseños...", 10);
-        root.AddView(_kabraSkinPrice, new LinearLayout.LayoutParams(-1, Dp(activity, 20)));
-        root.AddView(_kabraSkinWallet, new LinearLayout.LayoutParams(-1, Dp(activity, 19)));
-        root.AddView(_kabraSkinStatus, new LinearLayout.LayoutParams(-1, Dp(activity, 23)));
-
-        var actions = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
-        _kabraSkinBuy = NativeButton(activity, "COMPRAR", true);
-        _kabraSkinEquip = NativeButton(activity, "EQUIPAR", true);
-        _kabraSkinClear = NativeButton(activity, "ORIGINAL");
-        _kabraSkinBuy.Click += (_, _) => KabraConfirmSkinPurchase(activity);
-        _kabraSkinEquip.Click += (_, _) =>
-        {
-            var s = (_kabraSkinTheme ? KabraThemeCatalog : KabraPanelCatalog)[_kabraSkinIndex];
-            KabraSkinRequest("equip", s.Id);
-        };
-        _kabraSkinClear.Click += (_, _) =>
-            KabraSkinRequest(_kabraSkinTheme ? "clear-theme" : "clear",
-                _kabraSkinTheme ? 100 : 0);
-        actions.AddView(_kabraSkinBuy, new LinearLayout.LayoutParams(0, Dp(activity, 39), 1f));
-        actions.AddView(_kabraSkinEquip, new LinearLayout.LayoutParams(0, Dp(activity, 39), 1f));
-        actions.AddView(_kabraSkinClear, new LinearLayout.LayoutParams(0, Dp(activity, 39), 1f));
-        root.AddView(actions);
-
-        var refresh = NativeButton(activity, "ACTUALIZAR MONEDERO / ESTADOS");
-        refresh.Click += (_, _) => KabraSkinRequestState();
-        root.AddView(refresh, new LinearLayout.LayoutParams(-1, Dp(activity, 36)));
-        var close = NativeButton(activity, "CERRAR VESTUARIO");
-        close.Click += (_, _) => _kabraSkinsDialog?.Dismiss();
-        root.AddView(close, new LinearLayout.LayoutParams(-1, Dp(activity, 34)));
-        var scroll = new ScrollView(activity) { FillViewport = false };
-        scroll.AddView(root);
-        _kabraSkinsDialog = new global::Android.App.AlertDialog.Builder(activity)
-            .SetView(scroll).Create();
-        _kabraSkinsDialog.Show();
-        _kabraSkinsDialog.Window?.SetLayout(
-            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
-        KabraPaintSkinShop();
-    }
-
-    private static void KabraConfirmSkinPurchase(
-        global::Microsoft.Xna.Framework.AndroidGameActivity activity)
-    {
-        var catalog = _kabraSkinTheme ? KabraThemeCatalog : KabraPanelCatalog;
-        var skin = catalog[Math.Clamp(_kabraSkinIndex, 0, catalog.Length - 1)];
-        var wallet = KabraGetWalletSnapshot();
-        if (!wallet.Ready || wallet.Waiting || wallet.Locked ||
-            wallet.Balance < skin.EquivalentPrice ||
-            skin.Id is 0 or 100) return;
-        new global::Android.App.AlertDialog.Builder(activity)
-            .SetTitle("Confirmar compra de diseño")
-            .SetMessage($"{skin.Name}\nPrecio REAL: {skin.Amount:N0} {skin.Currency}\n" +
-                "El servidor Kabra autoriza el cobro y confirma las monedas restantes. " +
-                "No se efectuará un segundo cobro automático.")
-            .SetPositiveButton("COMPRAR", (_, _) => KabraSkinRequest("buy", skin.Id))
-            .SetNegativeButton("CANCELAR", (_, _) => { })
-            .Show();
-    }
-
-    private static void KabraPaintSkinShop()
-    {
-        if (_kabraSkinsDialog?.IsShowing != true || _kabraSkinTitle == null) return;
-        var catalog = _kabraSkinTheme ? KabraThemeCatalog : KabraPanelCatalog;
-        var skin = catalog[Math.Clamp(_kabraSkinIndex, 0, catalog.Length - 1)];
-        var wallet = KabraGetWalletSnapshot();
-        bool owned = (_kabraSkinTheme ? wallet.OwnedThemes : wallet.OwnedPanels)
-            .Contains(skin.Id);
-        int equipped = _kabraSkinTheme ? wallet.EquippedTheme : wallet.EquippedPanel;
-        _kabraSkinTitle.Text = $"{skin.Id}  ·  {skin.Name}   ({_kabraSkinIndex + 1}/{catalog.Length})";
-        var key = _kabraSkinTheme
-            ? "gui/kabra_skin51_theme_" + skin.Id : "gui/kabra_skin51_" + skin.Id;
-        var old = "gui/kabra_skin50_" + skin.Id;
-        var bmp1 = MobileBitmap(key + "_self.png") ?? MobileBitmap(old + "_self.png") ??
-            MobileBitmap(key + "_thumb.png") ?? MobileBitmap(old + "_thumb.png");
-        var bmp2 = MobileBitmap(key + "_target.png") ?? MobileBitmap(old + "_target.png") ??
-            bmp1;
-        _kabraSkinPreviewSelf?.SetImageBitmap(bmp1);
-        _kabraSkinPreviewTarget?.SetImageBitmap(bmp2);
-        if (_kabraSkinPrice != null)
-            _kabraSkinPrice.Text = $"PRECIO: " +
-                (skin.EquivalentPrice == 0 ? "GRATIS" :
-                    $"{skin.Amount:N0} {skin.Currency}");
-        if (_kabraSkinWallet != null)
-            _kabraSkinWallet.Text = wallet.Ready ?
-                $"BR {WalletAmount(wallet.Bronze)} · PL {WalletAmount(wallet.Silver)} · OR {WalletAmount(wallet.Gold)}" :
-                "MONEDERO · esperando confirmación del servidor";
-        if (_kabraSkinStatus != null)
-            _kabraSkinStatus.Text = wallet.Ready
-                ? (owned ? "Disponible" : "Sin comprar") +
-                    (skin.Id == equipped ? " · Equipado" : "") + " · " + wallet.Status
-                : wallet.Status;
-        bool available = wallet.Ready && !wallet.Locked && !wallet.Waiting &&
-            Globals.Me?.Level >= 10;
-        if (_kabraSkinBuy != null)
-            _kabraSkinBuy.Enabled = available && !owned &&
-                skin.Id is not (0 or 100) && wallet.Balance >= skin.EquivalentPrice;
-        if (_kabraSkinEquip != null)
-            _kabraSkinEquip.Enabled = available && owned && skin.Id != equipped;
-        if (_kabraSkinClear != null)
-            _kabraSkinClear.Enabled = available && equipped != (_kabraSkinTheme ? 100 : 0);
-    }
-
     private static string WalletAmount(long v) =>
         v >= 0 ? v.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-AR")) : "—";
 
@@ -554,16 +356,15 @@ public static partial class AndroidBridge
         var activity = _nativeActivity;
         activity?.RunOnUiThread(() =>
         {
-            var wallet = KabraGetWalletSnapshot();
             var inInventory = KabraGetInventoryCoins();
             foreach (var (currency, view) in KabraWalletReadouts.ToArray())
             {
                 if (view.Handle == IntPtr.Zero) continue;
                 var amount = currency switch
                 {
-                    "Bronce" => wallet.Ready && wallet.Bronze >= 0 ? wallet.Bronze : inInventory.Bronze,
-                    "Plata" => wallet.Ready && wallet.Silver >= 0 ? wallet.Silver : inInventory.Silver,
-                    "Oro" => wallet.Ready && wallet.Gold >= 0 ? wallet.Gold : inInventory.Gold,
+                    "Bronce" => inInventory.Bronze,
+                    "Plata" => inInventory.Silver,
+                    "Oro" => inInventory.Gold,
                     _ => -1
                 };
                 view.Text = currency + " " + WalletAmount(amount);
@@ -584,7 +385,6 @@ public static partial class AndroidBridge
                         (lvl < 50 ? $" · faltan {remaining:N0}" : " · MÁXIMO");
                 }
             }
-            KabraPaintSkinShop();
         });
     }
 
@@ -595,7 +395,8 @@ public static partial class AndroidBridge
         {
             _kabraCharacterDialog?.Dismiss();
             _kabraInventoryDialog?.Dismiss();
-            _kabraSkinsDialog?.Dismiss();
+            _kabraLooksDialog?.Dismiss();
+            _bestiaryDialog?.Dismiss();
             _kabraFullMapDialog?.Dismiss();
             _journalDialog?.Dismiss();
             _marketDialog?.Dismiss();
@@ -603,15 +404,6 @@ public static partial class AndroidBridge
         });
         KabraProfessionReadouts.Clear();
         KabraWalletReadouts.Clear();
-        _kabraSkinTitle = null;
-        _kabraSkinPrice = null;
-        _kabraSkinWallet = null;
-        _kabraSkinStatus = null;
-        _kabraSkinPreviewSelf = null;
-        _kabraSkinPreviewTarget = null;
-        _kabraSkinBuy = null;
-        _kabraSkinEquip = null;
-        _kabraSkinClear = null;
     }
 }
 

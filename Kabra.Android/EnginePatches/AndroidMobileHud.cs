@@ -75,7 +75,7 @@ public static partial class AndroidBridge
         second.AddView(MobileAction(activity, "TOMAR", () =>
             Intersect.Client.MonoGame.Input.AndroidTouchInput.TapVirtualKey(Keys.Space)),
             new LinearLayout.LayoutParams(D(78), D(39)));
-        second.AddView(MobileAction(activity, "CHAT", NativeOpenChat),
+        second.AddView(MobileAction(activity, "CHAT", KabraToggleChat),
             new LinearLayout.LayoutParams(D(74), D(39)));
         actions.AddView(second);
         var third = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
@@ -207,8 +207,7 @@ public static partial class AndroidBridge
             ("INVENTARIO", KabraOpenNativeInventory),
             ("PERSONAJE", () => KabraOpenNativeCharacter("Ficha")),
             ("PROFESIONES", () => KabraOpenNativeCharacter("Profesiones")),
-            ("VESTUARIO", () => KabraOpenSkinShop(false)),
-            ("DISEÑOS HUD", () => KabraOpenSkinShop(false)),
+            ("VESTUARIO", KabraOpenMobileLooks),
             ("MAPA (M)", KabraShowFullMap),
             ("DIARIO", KabraOpenJournal),
             ("SUBASTAS", KabraOpenMarket),
@@ -256,7 +255,7 @@ public static partial class AndroidBridge
 
         // Personalise both the native player HUD and genuine Gwen TargetBox.
         var brushes = MobileAction(activity, "🎨 DISEÑOS",
-            () => KabraOpenSkinShop(false));
+            KabraOpenMobileLooks);
         var brushParams = new FrameLayout.LayoutParams(D(116), D(31),
             GravityFlags.Top | GravityFlags.CenterHorizontal);
         brushParams.TopMargin = D(74);
