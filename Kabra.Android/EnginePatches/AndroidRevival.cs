@@ -7,6 +7,7 @@ using Microsoft.Xna.Framework;
 using Intersect.Client.Entities;
 using Intersect.Client.Framework.Content;
 using Intersect.Client.Framework.GenericClasses;
+using Intersect.Client.Framework.Graphics;
 using Intersect.Client.General;
 using Intersect.Client.Maps;
 using Intersect.Client.Networking;
