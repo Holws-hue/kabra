@@ -287,6 +287,17 @@ public static partial class AndroidBridge
 
     public static void NativeNotify(string status) => NativeStatus(status);
 
+    private static string HideConnectionDetails(string message)
+    {
+        const string replacement = "[servidor]";
+        message = message.Replace("523.ddns.net", replacement, StringComparison.OrdinalIgnoreCase);
+        message = System.Text.RegularExpressions.Regex.Replace(message,
+            @"(?<![\w:.])(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?![\w.])", replacement);
+        message = System.Text.RegularExpressions.Regex.Replace(message,
+            @"(?<![\w:])(?:[0-9a-fA-F]{0,4}:){2,}[0-9a-fA-F:.%]+", replacement);
+        return System.Text.RegularExpressions.Regex.Replace(message, @"\b(?:55400|55410)\b", replacement);
+    }
+
     public static void NativeAlert(string message, string? title = null)
     {
         var activity = _nativeActivity;
@@ -297,8 +308,8 @@ public static partial class AndroidBridge
             {
                 NativeStatus(message);
                 var dialog = new global::Android.App.AlertDialog.Builder(activity);
-                dialog.SetTitle(string.IsNullOrWhiteSpace(title) ? "Kabra Online" : title);
-                dialog.SetMessage(message);
+                dialog.SetTitle(string.IsNullOrWhiteSpace(title) ? "Kabra Online" : HideConnectionDetails(title));
+                dialog.SetMessage(HideConnectionDetails(message));
                 dialog.SetPositiveButton("ENTENDIDO", (_, _) => { });
                 dialog.Show();
             }
@@ -312,7 +323,7 @@ public static partial class AndroidBridge
         if (activity == null) return;
         activity.RunOnUiThread(() =>
         {
-            if (_nativeFeedback != null) _nativeFeedback.Text = status;
+            if (_nativeFeedback != null) _nativeFeedback.Text = HideConnectionDetails(status);
         });
     }
 

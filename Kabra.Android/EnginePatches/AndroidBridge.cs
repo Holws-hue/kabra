@@ -19,7 +19,6 @@ public static partial class AndroidBridge
     private static string? _logRoot;
     private static string? _sessionMarker;
     private static Action<string>? _status;
-    private static global::Android.Widget.TextView? _overlayStatus;
     private static global::Android.Widget.LinearLayout? _mobileControls;
     private static global::Android.Widget.Button? _loginControl;
     private static global::Android.Widget.Button? _chatControl;
@@ -174,13 +173,6 @@ public static partial class AndroidBridge
         if (stage == "GAME_FIRST_DRAW") Volatile.Write(ref _firstDrawSeen, 1);
         if (stage == "GAME_FIRST_RENDER_SUCCESS") Volatile.Write(ref _firstRenderSeen, 1);
         Persist(stage);
-        AndroidGameActivity? activity;
-        global::Android.Widget.TextView? label;
-        lock (Sync) { activity = _activity; label = _overlayStatus; }
-        if (activity != null && label != null)
-        {
-            activity.RunOnUiThread(() => label.Text = "KABRA: " + stage);
-        }
         Action<string>? callback;
         lock (Sync) callback = _status;
         try { callback?.Invoke(stage); }
@@ -300,11 +292,6 @@ public static partial class AndroidBridge
             global::Android.Views.ViewGroup.LayoutParams.MatchParent,
             global::Android.Views.ViewGroup.LayoutParams.MatchParent));
 
-        var status = new global::Android.Widget.TextView(activity)
-        {
-            Text = "",
-            Visibility = ViewStates.Gone
-        };
         // Compact landscape HUD. It is only shown after the real Intersect
         // game enters GameStates.InGame, never over the login or selection UI.
         var mobileControls = CreateMobileControls(activity);
@@ -320,7 +307,6 @@ public static partial class AndroidBridge
         lock (Sync)
         {
             _game = game; // Retain while Android runs the asynchronous game loop.
-            _overlayStatus = status;
             _mobileControls = mobileControls;
             _mobileControlsDisplayed = false;
             ViewAttached = true;
@@ -705,7 +691,6 @@ public static partial class AndroidBridge
             _game = null;
             _activity = null;
             _status = null;
-            _overlayStatus = null;
             _mobileControls = null;
             _loginControl = null;
             _chatControl = null;

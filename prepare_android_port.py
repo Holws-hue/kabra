@@ -706,7 +706,8 @@ replace_once(main_menu_src,'    private readonly LoginWindow _loginWindow;',
         catch (Exception ex)
         {
             ReceivedConfiguration -= AndroidNativeConfigured;
-            AndroidBridge.NativeNotify("No se pudo conectar: " + ex.Message);
+            AndroidBridge.Report("ANDROID_LOGIN_CONNECTION_FAILED: " + ex.GetType().Name);
+            AndroidBridge.NativeNotify("No se pudo conectar con el servidor de Kabra.");
         }
     }
 
