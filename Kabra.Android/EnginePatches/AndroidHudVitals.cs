@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using Android.Views;
 using Android.Widget;
 using Android.Graphics;
-using Android.Content.Res;
+
 using Microsoft.Xna.Framework;
 using MobileColor = Android.Graphics.Color;
 using MobileCanvas = Android.Graphics.Canvas;
@@ -163,7 +163,7 @@ public static partial class AndroidBridge
             global::Android.Resource.Attribute.ProgressBarStyleHorizontal);
         progress.Max = 1000;
         progress.Progress = 0;
-        progress.ProgressTintList = ColorStateList.ValueOf(color);
+        progress.ProgressTintList = global::Android.Content.Res.ColorStateList.ValueOf(color);
         return progress;
     }
 
