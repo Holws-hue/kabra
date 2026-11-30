@@ -797,7 +797,7 @@ replace_once(main_menu_src,'    private readonly LoginWindow _loginWindow;',
         var spriteIndex = -1;
         for (var i = 0; i < cls.Sprites.Count; ++i)
         {
-            if (cls.Sprites[i].Gender == (female ? 1 : 0))
+            if ((int)cls.Sprites[i].Gender == (female ? 1 : 0))
             {
                 spriteIndex = i;
                 break;
