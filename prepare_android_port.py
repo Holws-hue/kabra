@@ -902,6 +902,7 @@ replace_once(packet_handler,
     '''    public void HandlePacket(IPacketSender packetSender, Intersect.Network.Packets.Server.ChatMsgPacket packet)
     {
 #if ANDROID
+        if (Intersect.Client.Core.AndroidBridge.KabraReceiveSoulNotice(packet)) return;
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveHousingPacket(packet)) return;
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveBestiary(packet)) return;
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveWantedPacket(packet)) return;
@@ -930,6 +931,12 @@ replace_once(entity_src, '        return Math.Min(1000f, time);',
         return Math.Min(1000f, time);
 #endif''')
 
+replace_once(entity_src, "        if (!AnimatedTextures.TryGetValue(SpriteAnimation, out var texture))",
+    """#if ANDROID
+        if (AndroidBridge.KabraDrawSoulOrb(this)) return;
+#endif
+        if (!AnimatedTextures.TryGetValue(SpriteAnimation, out var texture))""")
+
 for sprite, indent in (("texture", 16), ("paperdollTex", 8)):
     padding = " " * indent
     draw = f"{padding}Graphics.DrawGameTexture({sprite}, srcRectangle, destRectangle, renderColor);"
@@ -944,9 +951,16 @@ for sprite, indent in (("texture", 16), ("paperdollTex", 8)):
 
 player_src = root / "Intersect.Client.Core" / "Entities" / "Player.cs"
 replace_once(player_src, "            HandleInput();",
-    """            HandleInput();
-#if ANDROID
-            AndroidBridge.KabraApplyWaterInput(this);
+    """#if ANDROID
+            if (AndroidBridge.KabraSoulBlocksInput())
+                MoveDir = Direction.None;
+            else
+            {
+                HandleInput();
+                AndroidBridge.KabraApplyWaterInput(this);
+            }
+#else
+            HandleInput();
 #endif""")
 replace_once(player_src, "        var enableCrossingDiagonalBlocks = Options.Instance.Map.EnableCrossingDiagonalBlocks;",
     """        var enableCrossingDiagonalBlocks = Options.Instance.Map.EnableCrossingDiagonalBlocks;
@@ -996,9 +1010,29 @@ for draw_state, decor in (("GroundLayers", "false"), ("AbovePlayer", "true")):
 #endif
 {hook}""")
 
+replace_once(graphics_src, "        Globals.OnGameDraw(DrawStates.AbovePlayer, deltaTime);",
+    """#if ANDROID
+        AndroidBridge.KabraDrawSoulEffects();
+#endif
+        Globals.OnGameDraw(DrawStates.AbovePlayer, deltaTime);""")
+
+audio_src = root / "Intersect.Client.Core" / "Core" / "Audio.cs"
+replace_once(audio_src,
+    "    public static void PlayMusic(string filename, int fadeout = 0, int fadein = 0, bool loop = false)\n    {",
+    """#if ANDROID
+    public static (string, bool) KabraCurrentMusic() => (sCurrentSong ?? "", sMyMusic?.IsLooping ?? true);
+#endif
+
+    public static void PlayMusic(string filename, int fadeout = 0, int fadein = 0, bool loop = false)
+    {
+#if ANDROID
+        if (AndroidBridge.KabraDeferSoulMusic(filename, loop)) return;
+#endif""")
+
 # Map the unmodified core's assembly access via a bridge inside Client.Core.
 for name, dest in [
     ("AndroidBridge.cs", root / "Intersect.Client.Core" / "Core" / "AndroidBridge.cs"),
+    ("AndroidRevival.cs", root / "Intersect.Client.Core" / "Core" / "AndroidRevival.cs"),
     ("AndroidMobileHud.cs", root / "Intersect.Client.Core" / "Core" / "AndroidMobileHud.cs"),
     ("AndroidHudVitals.cs", root / "Intersect.Client.Core" / "Core" / "AndroidHudVitals.cs"),
     ("AndroidKabraV56Mechanics.cs", root / "Intersect.Client.Core" / "Core" / "AndroidKabraV56Mechanics.cs"),
@@ -1016,4 +1050,5 @@ for name, dest in [
 ]:
     dest.write_bytes((base / name).read_bytes())
 print("ANDROID_SOURCE_PATCH_APPLIED", root)
+
 

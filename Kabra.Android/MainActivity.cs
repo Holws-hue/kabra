@@ -14,14 +14,14 @@ namespace Kabra.Android;
 /// Server selection screen supporting LAN IPv4 and public DNS endpoints.
 /// Assets are extracted asynchronously so users see progress instead of a frozen button.
 /// </summary>
-[Activity(Label = "KabraGames V60.2", MainLauncher = true,
+[Activity(Label = "KabraGames V61", MainLauncher = true,
     ScreenOrientation = ScreenOrientation.Landscape,
     ConfigurationChanges = ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden |
                            ConfigChanges.Orientation | ConfigChanges.ScreenSize)]
 public sealed class MainActivity : AndroidGameActivity
 {
     private const string PrefsFile = "kabra_lan";
-    private const string AssetMarker = ".kabra-assets-ready-v60-ui";
+    private const string AssetMarker = ".kabra-assets-ready-v61-ui";
     private const string FixedHost = "523.ddns.net";
     private const ushort FixedPort = 38812;
     private global::Android.Widget.EditText? _host;
@@ -188,7 +188,7 @@ public sealed class MainActivity : AndroidGameActivity
         {
             Directory.CreateDirectory(root);
             Intersect.Client.Core.AndroidBridge.BeginDiagnostics(root);
-            Intersect.Client.Core.AndroidBridge.Report("KABRA_ANDROID_V60_GAMEPLAY_READY");
+            Intersect.Client.Core.AndroidBridge.Report("KABRA_ANDROID_V61_GAMEPLAY_READY");
             Intersect.Client.Core.AndroidBridge.Report("KABRAGAMES_ANDROID_SERVER_PROFILE_READY");
             Intersect.Client.Core.AndroidBridge.Report("ANDROID_DEVICE_INFO: " +
                 global::Android.OS.Build.Manufacturer + " " +
@@ -360,4 +360,5 @@ public sealed class MainActivity : AndroidGameActivity
         return Uri.CheckHostName(text) == UriHostNameType.Dns;
     }
 }
+
 

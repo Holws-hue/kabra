@@ -303,6 +303,7 @@ public static partial class AndroidBridge
         // Keep original GWEN menu and HUD unobstructed. Optional native controls are hidden.
         mobileControls.Visibility = ViewStates.Gone;
         InstallNativeKabraUi(activity, frame);
+        InstallSoulUi(activity, frame);
         activity.SetContentView(frame);
         lock (Sync)
         {
@@ -535,6 +536,7 @@ public static partial class AndroidBridge
 
     public static void UpdateMobileControls(bool inGame)
     {
+        TickSoul(inGame);
         KabraTickProtocol(inGame);
         KabraInventoryCoinsTick(inGame);
         KabraTickMarket();
@@ -709,4 +711,5 @@ public static partial class AndroidBridge
         });
     }
 }
+
 
