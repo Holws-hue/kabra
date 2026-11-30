@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Collections.Generic;
 using Android.Views;
 using Android.Widget;
 using Android.Graphics;
@@ -26,6 +27,10 @@ public static partial class AndroidBridge
     private static TextView? _kabraExperienceText;
     private static ProgressBar? _kabraHpBar;
     private static ProgressBar? _kabraMpBar;
+    private static ProgressBar? _kabraStaminaBar;
+    private static TextView? _kabraStaminaText;
+    private static readonly Dictionary<string, TextView> KabraStatusReadouts = new();
+    private static long _kabraUiNextRefresh;
     private static TextView? _kabraChatMessages;
     private static TextView? _kabraRadarMapLabel;
     private static KabraNativeRadarView? _kabraRadarView;
@@ -55,10 +60,15 @@ public static partial class AndroidBridge
         player.AddView(_kabraMpText, new LinearLayout.LayoutParams(-1, D(19)));
         _kabraMpBar = MakeKabraVitalBar(activity, MobileColor.Rgb(69, 148, 235));
         player.AddView(_kabraMpBar, new LinearLayout.LayoutParams(-1, D(7)));
+        _kabraStaminaText = NativeText(activity, "AGUANTE  —  ·  servidor", 10,
+            MobileColor.Rgb(242, 200, 140), true);
+        player.AddView(_kabraStaminaText, new LinearLayout.LayoutParams(-1, D(19)));
+        _kabraStaminaBar = MakeKabraVitalBar(activity, MobileColor.Rgb(235, 165, 71));
+        player.AddView(_kabraStaminaBar, new LinearLayout.LayoutParams(-1, D(8)));
         _kabraExperienceText = NativeText(activity, "EXP —  ·  B / P / O: consultar inventario",
             9, MobileColor.Rgb(204, 196, 178));
         player.AddView(_kabraExperienceText, new LinearLayout.LayoutParams(-1, D(18)));
-        var pParams = new FrameLayout.LayoutParams(D(278), D(112),
+        var pParams = new FrameLayout.LayoutParams(D(278), D(140),
             GravityFlags.Left | GravityFlags.Top);
         pParams.LeftMargin = D(8);
         pParams.TopMargin = D(8);
@@ -113,42 +123,62 @@ public static partial class AndroidBridge
         radarParams.TopMargin = D(5);
         hud.AddView(radarPanel, radarParams);
 
-        // Status icons are available for discovery, without fake numerical data.
-        // The values become active once explicit V69.6 server protocol is ported.
+        // Status widgets reflect the actual server notices parsed by
+        // AndroidKabraV56Mechanics. Three icons come from the updated V2 assets.
+        KabraStatusReadouts.Clear();
         var stateStrip = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
         stateStrip.SetGravity(GravityFlags.Center);
-        var statuses = new (string symbol, string name)[]
+        var statuses = new (string Symbol, string Name, string Image)[]
         {
-            ("🍖", "Hambre"),
-            ("💧", "Sed"),
-            ("🩸", "Hemorragia"),
-            ("💤", "Sueño"),
-            ("⚡", "Aguante"),
-            ("🌙", "Cansancio"),
-            ("🫧", "Oxígeno")
+            ("🍖", "Hambre", ""),
+            ("💧", "Sed", ""),
+            ("🩸", "Hemorragia", ""),
+            ("💤", "Sueño", "gui/kabra_694_sueno.png"),
+            ("⚡", "Aguante", "gui/kabra_stamina_run.png"),
+            ("🌙", "Cansancio", "gui/kabra_696_cansancio.png"),
+            ("🫧", "Oxígeno", "")
         };
-        foreach (var (symbol, name) in statuses)
+        foreach (var (symbol, name, asset) in statuses)
         {
-            var statusIcon = NativeText(activity, symbol, 15);
-            statusIcon.Gravity = GravityFlags.Center;
-            statusIcon.Background = NativeBackground(activity);
-            statusIcon.Clickable = true;
-            statusIcon.ContentDescription = name + ": datos no disponibles";
-            statusIcon.Click += (_, _) =>
+            var tile = new FrameLayout(activity);
+            tile.Background = NativeBackground(activity);
+            tile.Clickable = true;
+            tile.ContentDescription = name + ": esperando estado del servidor";
+            var bitmap = string.IsNullOrEmpty(asset) ? null : MobileBitmap(asset);
+            if (bitmap != null)
+            {
+                var icon = new ImageView(activity);
+                icon.SetScaleType(ImageView.ScaleType.FitCenter);
+                icon.SetImageBitmap(bitmap);
+                tile.AddView(icon, new FrameLayout.LayoutParams(D(23), D(23),
+                    GravityFlags.CenterHorizontal | GravityFlags.Top));
+            }
+            else
+            {
+                var emoji = NativeText(activity, symbol, 15);
+                emoji.Gravity = GravityFlags.Center;
+                tile.AddView(emoji, new FrameLayout.LayoutParams(-1, D(24),
+                    GravityFlags.Top));
+            }
+            var number = NativeText(activity, "—", 9,
+                MobileColor.Rgb(242, 225, 195), true);
+            number.Gravity = GravityFlags.Center;
+            tile.AddView(number, new FrameLayout.LayoutParams(-1, D(17),
+                GravityFlags.Bottom));
+            KabraStatusReadouts[name] = number;
+            tile.Click += (_, _) =>
             {
                 new global::Android.App.AlertDialog.Builder(activity)
                     .SetTitle(name)
-                    .SetMessage("El cliente base de Intersect todavía no recibe " +
-                        "el valor personalizado de " + name.ToLowerInvariant() +
-                        " del servidor Kabra V69.6. Este indicador no muestra un porcentaje inventado.")
-                    .SetPositiveButton("Entendido", (_, _) => {})
+                    .SetMessage(KabraStatusDescriptionFor(name))
+                    .SetPositiveButton("CERRAR", (_, _) => { })
                     .Show();
             };
-            var lp = new LinearLayout.LayoutParams(D(35), D(36));
+            var lp = new LinearLayout.LayoutParams(D(37), D(41));
             lp.LeftMargin = D(2);
-            stateStrip.AddView(statusIcon, lp);
+            stateStrip.AddView(tile, lp);
         }
-        var stateParams = new FrameLayout.LayoutParams(D(264), D(40),
+        var stateParams = new FrameLayout.LayoutParams(D(280), D(43),
             GravityFlags.Top | GravityFlags.Right);
         stateParams.TopMargin = D(10);
         stateParams.RightMargin = D(164);
@@ -175,6 +205,8 @@ public static partial class AndroidBridge
     {
         var activity = _nativeActivity;
         if (activity == null || !_mobileHudVisible) return;
+        if (Environment.TickCount64 < _kabraUiNextRefresh) return;
+        _kabraUiNextRefresh = Environment.TickCount64 + 240;
         var me = Intersect.Client.General.Globals.Me;
         if (me == null) return;
         var hp = (int)global::Intersect.Enums.Vital.Health;
@@ -190,6 +222,7 @@ public static partial class AndroidBridge
             me.Name ?? "", me.Level, me.Vital[hp], me.MaxVital[hp],
             me.Vital[mp], me.MaxVital[mp], me.Experience,
             mapName, me.X, me.Y, last);
+        var kabraState = KabraGetSnapshot();
         activity.RunOnUiThread(() =>
         {
             if (_kabraPlayerTitle == null) return;
@@ -198,6 +231,22 @@ public static partial class AndroidBridge
             _kabraMpText!.Text = $"MP  {snapshot.Mp:N0} / {snapshot.MaxMp:N0}";
             _kabraHpBar!.Progress = PercentKabra(snapshot.Hp, snapshot.MaxHp);
             _kabraMpBar!.Progress = PercentKabra(snapshot.Mp, snapshot.MaxMp);
+            if (_kabraStaminaBar != null && _kabraStaminaText != null)
+            {
+                if (kabraState.MaxStamina > 0)
+                {
+                    _kabraStaminaText.Text = $"AGUANTE  {kabraState.Stamina} / {kabraState.MaxStamina}" +
+                        (kabraState.Exhausted ? " · AGOTADO" : kabraState.Running ? " · CORRIENDO" : "");
+                    _kabraStaminaBar.Progress =
+                        PercentKabra(kabraState.Stamina, kabraState.MaxStamina);
+                }
+                else
+                {
+                    _kabraStaminaText.Text = "AGUANTE  —  ·  esperando servidor";
+                    _kabraStaminaBar.Progress = 0;
+                }
+            }
+            KabraRefreshStatusIndicators(kabraState);
             _kabraExperienceText!.Text = $"EXP {snapshot.Experience:N0}  ·  Monedero: dentro del inventario";
             _kabraChatMessages!.Text = snapshot.Chat;
             _kabraRadarMapLabel!.Text = snapshot.Map;
@@ -206,6 +255,36 @@ public static partial class AndroidBridge
             _kabraLastY = snapshot.Y;
             _kabraRadarView?.SetPosition(snapshot.X, snapshot.Y);
         });
+    }
+
+    private static void KabraRefreshStatusIndicators(KabraServerSnapshot s)
+    {
+        void Set(string name, string value, bool warning = false)
+        {
+            if (!KabraStatusReadouts.TryGetValue(name, out var view)) return;
+            view.Text = value;
+            view.SetTextColor(warning ? MobileColor.Rgb(252, 115, 97)
+                : MobileColor.Rgb(239, 217, 180));
+        }
+        Set("Hambre", s.Hunger >= 0 ? s.Hunger + "%" : "—",
+            s.Hunger >= 0 && s.Hunger <= 25);
+        Set("Sed", s.Thirst >= 0 ? s.Thirst + "%" : "—",
+            s.Thirst >= 0 && s.Thirst <= 25);
+        Set("Hemorragia", s.Bleeding.HasValue ?
+            (s.Bleeding.Value ? "!" : "OK") : "—", s.Bleeding == true);
+        Set("Sueño", s.SleepMode < 0 ? "—" : s.SleepMode switch {
+            1 => "Zzz", 2 => "Zzz", 3 => "OK", 4 => "!", _ => "OK" },
+            s.SleepMode is 1 or 4);
+        int staminaPercent = s.MaxStamina > 0
+            ? (int)Math.Round(100.0 * s.Stamina / s.MaxStamina) : -1;
+        Set("Aguante", staminaPercent >= 0 ? staminaPercent + "%" : "—",
+            s.Exhausted || staminaPercent is >= 0 and <= 25);
+        Set("Cansancio", s.Energy >= 0 ? s.Energy + "%" : "—",
+            s.Energy is >= 0 and <= 25);
+        int oxygenPercent = s.OxygenUsed >= 0
+            ? (int)Math.Clamp(100d * (12000 - s.OxygenUsed) / 12000, 0, 100) : -1;
+        Set("Oxígeno", oxygenPercent >= 0 ? oxygenPercent + "%" : "—",
+            oxygenPercent is >= 0 and <= 25);
     }
 
     private static int PercentKabra(long value, long max)
@@ -219,6 +298,10 @@ public static partial class AndroidBridge
         _kabraExperienceText = null;
         _kabraHpBar = null;
         _kabraMpBar = null;
+        _kabraStaminaBar = null;
+        _kabraStaminaText = null;
+        KabraStatusReadouts.Clear();
+        _kabraUiNextRefresh = 0;
         _kabraChatMessages = null;
         _kabraRadarMapLabel = null;
         _kabraRadarView = null;
