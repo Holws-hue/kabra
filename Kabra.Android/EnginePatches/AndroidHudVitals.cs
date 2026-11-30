@@ -108,15 +108,7 @@ public static partial class AndroidBridge
             GravityFlags.Bottom | GravityFlags.CenterHorizontal);
         radarPanel.AddView(_kabraRadarMapLabel, radarNameParams);
         radarPanel.Clickable = true;
-        radarPanel.Click += (_, _) =>
-        {
-            var dialog = new global::Android.App.AlertDialog.Builder(activity);
-            dialog.SetTitle("Ubicación en Kabra");
-            dialog.SetMessage($"{_kabraLastMapName}\nCoordenadas: {_kabraLastX}, {_kabraLastY}\n" +
-                "Radar móvil simplificado; el mapa completo de Windows requiere portar su renderizador.");
-            dialog.SetPositiveButton("ACEPTAR", (_, _) => {});
-            dialog.Show();
-        };
+        radarPanel.Click += (_, _) => KabraShowFullMap();
         var radarParams = new FrameLayout.LayoutParams(D(150), D(169),
             GravityFlags.Right | GravityFlags.Top);
         radarParams.RightMargin = D(6);
@@ -199,7 +191,7 @@ public static partial class AndroidBridge
 
     private readonly record struct KabraNativeVitalsSnapshot(
         string Name, int Level, long Hp, long MaxHp, long Mp, long MaxMp,
-        long Experience, string Map, int X, int Y, string Chat);
+        long Experience, string Map, Guid MapId, int X, int Y, string Chat);
 
     private static void RefreshKabraNativeInfo()
     {
@@ -221,7 +213,7 @@ public static partial class AndroidBridge
         var snapshot = new KabraNativeVitalsSnapshot(
             me.Name ?? "", me.Level, me.Vital[hp], me.MaxVital[hp],
             me.Vital[mp], me.MaxVital[mp], me.Experience,
-            mapName, me.X, me.Y, last);
+            mapName, me.MapId, me.X, me.Y, last);
         var kabraState = KabraGetSnapshot();
         activity.RunOnUiThread(() =>
         {
@@ -253,7 +245,9 @@ public static partial class AndroidBridge
             _kabraLastMapName = snapshot.Map;
             _kabraLastX = snapshot.X;
             _kabraLastY = snapshot.Y;
-            _kabraRadarView?.SetPosition(snapshot.X, snapshot.Y);
+            _kabraRadarView?.SetMap(snapshot.MapId, snapshot.X, snapshot.Y,
+                Intersect.Configuration.Options.Instance.Map.MapWidth,
+                Intersect.Configuration.Options.Instance.Map.MapHeight);
         });
     }
 
@@ -312,55 +306,8 @@ public static partial class AndroidBridge
     }
 }
 
-/// <summary>
-/// Compact live position radar; does NOT pretend to know undisclosed map tiles.
-/// </summary>
-internal sealed class KabraNativeRadarView : Android.Views.View
+/// <summary>Original Kabra image-backed circular radar.</summary>
+internal sealed class KabraNativeRadarView : KabraMobileMapSurface
 {
-    private readonly MobilePaint _paint = new(MobilePaintFlags.AntiAlias);
-    private int _x, _y;
-
-    public KabraNativeRadarView(Android.Content.Context context) : base(context)
-    {
-        Clickable = false;
-    }
-
-    public void SetPosition(int x, int y)
-    {
-        if (_x == x && _y == y) return;
-        _x = x;
-        _y = y;
-        Invalidate();
-    }
-
-    protected override void OnDraw(MobileCanvas? canvas)
-    {
-        base.OnDraw(canvas);
-        if (canvas == null) return;
-        var cx = Width / 2f;
-        var cy = Height / 2f;
-        var radius = Math.Min(Width, Height) * .48f;
-        _paint.SetStyle(MobilePaint.Style.Fill);
-        _paint.Color = MobileColor.Argb(232, 13, 28, 34);
-        canvas.DrawCircle(cx, cy, radius, _paint);
-        _paint.SetStyle(MobilePaint.Style.Stroke);
-        _paint.StrokeWidth = Math.Max(2f, radius * .04f);
-        _paint.Color = MobileColor.Rgb(208, 169, 106);
-        canvas.DrawCircle(cx, cy, radius - 2f, _paint);
-        _paint.StrokeWidth = 1f;
-        _paint.Color = MobileColor.Argb(135, 151, 184, 178);
-        canvas.DrawLine(cx - radius * .8f, cy, cx + radius * .8f, cy, _paint);
-        canvas.DrawLine(cx, cy - radius * .8f, cx, cy + radius * .8f, _paint);
-        canvas.DrawCircle(cx, cy, radius * .52f, _paint);
-        _paint.SetStyle(MobilePaint.Style.Fill);
-        _paint.Color = MobileColor.Rgb(255, 222, 164);
-        _paint.TextSize = radius * .25f;
-        _paint.TextAlign = Paint.Align.Center;
-        canvas.DrawText("N", cx, cy - radius * .73f, _paint);
-        _paint.Color = MobileColor.Rgb(77, 201, 249);
-        canvas.DrawCircle(cx, cy, radius * .12f, _paint);
-        _paint.Color = MobileColor.White;
-        _paint.TextSize = radius * .21f;
-        canvas.DrawText(_x + " , " + _y, cx, cy + radius * .53f, _paint);
-    }
+    public KabraNativeRadarView(Android.Content.Context ctx) : base(ctx, false) { }
 }
