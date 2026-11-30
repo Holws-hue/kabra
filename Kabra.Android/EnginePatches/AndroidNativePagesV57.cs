@@ -555,17 +555,18 @@ public static partial class AndroidBridge
         activity?.RunOnUiThread(() =>
         {
             var wallet = KabraGetWalletSnapshot();
+            var inInventory = KabraGetInventoryCoins();
             foreach (var (currency, view) in KabraWalletReadouts.ToArray())
             {
                 if (view.Handle == IntPtr.Zero) continue;
                 var amount = currency switch
                 {
-                    "Bronce" => wallet.Bronze,
-                    "Plata" => wallet.Silver,
-                    "Oro" => wallet.Gold,
+                    "Bronce" => wallet.Ready && wallet.Bronze >= 0 ? wallet.Bronze : inInventory.Bronze,
+                    "Plata" => wallet.Ready && wallet.Silver >= 0 ? wallet.Silver : inInventory.Silver,
+                    "Oro" => wallet.Ready && wallet.Gold >= 0 ? wallet.Gold : inInventory.Gold,
                     _ => -1
                 };
-                view.Text = currency + " " + WalletAmount(wallet.Ready ? amount : -1);
+                view.Text = currency + " " + WalletAmount(amount);
             }
             var professions = KabraGetProfessions();
             var names = new[] { "Pesca", "Minería", "Tala", "Agricultura", "Cocina" };
@@ -596,6 +597,8 @@ public static partial class AndroidBridge
             _kabraInventoryDialog?.Dismiss();
             _kabraSkinsDialog?.Dismiss();
             _kabraFullMapDialog?.Dismiss();
+            _marketDialog?.Dismiss();
+            _housingDialog?.Dismiss();
         });
         KabraProfessionReadouts.Clear();
         KabraWalletReadouts.Clear();

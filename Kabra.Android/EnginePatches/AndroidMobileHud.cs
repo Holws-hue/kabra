@@ -210,6 +210,8 @@ public static partial class AndroidBridge
             ("VESTUARIO", () => KabraOpenSkinShop(false)),
             ("DISEÑOS HUD", () => KabraOpenSkinShop(false)),
             ("MAPA (M)", KabraShowFullMap),
+            ("SUBASTAS", KabraOpenMarket),
+            ("PARCELAS", KabraOpenHousing),
             ("HECHIZOS", () => GameInputQueue.Enqueue(() =>
                 Intersect.Client.Interface.Interface.GameUi?.GameMenu?.ToggleSpellsWindow())),
             ("MISIONES", () => GameInputQueue.Enqueue(() =>
@@ -546,3 +548,4 @@ internal sealed class MobileJoystickView : MobileView
         Invalidate();
     }
 }
+

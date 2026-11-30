@@ -7,6 +7,7 @@ using Intersect.Client.General;
 using Intersect.Client.Networking;
 using Intersect.Network.Packets.Server;
 using Intersect.Enums;
+using Intersect.GameObjects;
 
 namespace Intersect.Client.Core;
 
@@ -30,6 +31,9 @@ public static partial class AndroidBridge
         _kabraWalletSilver = -1, _kabraWalletGold = -1;
     private static int _kabraEquippedSkin, _kabraEquippedTheme = 100;
     private static long _kabraWalletSampleAt;
+    private static (int Bronze, int Silver, int Gold) _kabraInventoryCoins = (-1, -1, -1);
+    private static long _kabraInventoryCoinsNext;
+
 
     private static Guid _kabraProfessionOwner;
     private static int[] _kabraProfessionXp = { -1, -1, -1, -1, -1 };
@@ -93,6 +97,11 @@ public static partial class AndroidBridge
                 _kabraEquippedSkin, _kabraEquippedTheme,
                 KabraOwnedPanels.ToArray(), KabraOwnedThemes.ToArray(),
                 _kabraWalletNotice, _kabraWalletWaiting != Guid.Empty);
+    }
+
+    private static (int Bronze, int Silver, int Gold) KabraGetInventoryCoins()
+    {
+        lock (KabraUiProtocolGate) return _kabraInventoryCoins;
     }
 
     private static bool KabraVerifyNumber(string value, int max, out int result)
@@ -188,6 +197,23 @@ public static partial class AndroidBridge
         KabraOwnedThemes.Clear();
         KabraOwnedThemes.Add(100);
         _kabraWalletSampleAt = 0;
+        _kabraInventoryCoins = (-1, -1, -1);
+        _kabraInventoryCoinsNext = 0;
+    }
+
+    private static void KabraUpdateInventoryCoins(Intersect.Client.Entities.Player me, long now)
+    {
+        if (now < _kabraInventoryCoinsNext) return;
+        _kabraInventoryCoinsNext = now + 500;
+        int ReadCoin(int index)
+        {
+            var id = MarketTender[index].Id;
+            return ItemBase.Get(id) == null ? -1 : me.GetQuantityOfItemInInventory(id);
+        }
+        var amounts = (ReadCoin(0), ReadCoin(1), ReadCoin(2));
+        if (amounts == _kabraInventoryCoins) return;
+        _kabraInventoryCoins = amounts;
+        KabraRefreshNativePages();
     }
 
     private static void KabraSkinTick(bool inGame)
@@ -205,6 +231,7 @@ public static partial class AndroidBridge
                 KabraResetWallet(me.Id);
 
             var now = Environment.TickCount64;
+            KabraUpdateInventoryCoins(me, now);
             if (_kabraWalletWaiting != Guid.Empty && now > _kabraWalletDeadline)
             {
                 var wasPurchase = _kabraWalletPending != "state";

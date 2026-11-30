@@ -898,6 +898,7 @@ replace_once(packet_handler,
     '''    public void HandlePacket(IPacketSender packetSender, Intersect.Network.Packets.Server.ChatMsgPacket packet)
     {
 #if ANDROID
+        if (Intersect.Client.Core.AndroidBridge.KabraReceiveHousingPacket(packet)) return;
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveProfessionNotice(packet)) return;
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveServerNotice(packet)) return;
 #endif
@@ -910,6 +911,7 @@ replace_once(packet_handler,
     '''    public void HandlePacket(IPacketSender packetSender, EventDialogPacket packet)
     {
 #if ANDROID
+        if (Intersect.Client.Core.AndroidBridge.KabraReceiveMarketPacket(packet)) return;
         if (Intersect.Client.Core.AndroidBridge.KabraReceiveSkinEvent(packet)) return;
 #endif''')
 
@@ -965,6 +967,8 @@ for name, dest in [
     ("AndroidMapV57.cs", root / "Intersect.Client.Core" / "Core" / "AndroidMapV57.cs"),
     ("AndroidEconomyV57.cs", root / "Intersect.Client.Core" / "Core" / "AndroidEconomyV57.cs"),
     ("AndroidNativePagesV57.cs", root / "Intersect.Client.Core" / "Core" / "AndroidNativePagesV57.cs"),
+    ("AndroidMarketV58.cs", root / "Intersect.Client.Core" / "Core" / "AndroidMarketV58.cs"),
+    ("AndroidHousingV58.cs", root / "Intersect.Client.Core" / "Core" / "AndroidHousingV58.cs"),
     ("AndroidNativeUi.cs", root / "Intersect.Client.Core" / "Core" / "AndroidNativeUi.cs"),
     ("AndroidTouchInput.cs", root / "Intersect.Client.Core" / "MonoGame" / "Input" / "AndroidTouchInput.cs"),
     ("AndroidGlobalAliases.cs", root / "Intersect.Client.Core" / "Core" / "AndroidGlobalAliases.cs"),
