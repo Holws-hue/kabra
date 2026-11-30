@@ -290,7 +290,7 @@ public static partial class AndroidBridge
         });
         try
         {
-            Network.SendPacket(new Intersect.Network.Packets.Client.EventInputVariablePacket(KabraSkinsWire,
+            Intersect.Client.Networking.Network.SendPacket(new Intersect.Network.Packets.Client.EventInputVariablePacket(KabraSkinsWire,
                 false, 1, json));
             _kabraWalletWaiting = request;
             _kabraWalletPending = operation;
