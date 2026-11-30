@@ -6,7 +6,6 @@ using System.Text.Json;
 using Intersect.Client.General;
 using Intersect.Client.Networking;
 using Intersect.Network.Packets.Server;
-using Intersect.Network.Packets.Client;
 using Intersect.Enums;
 
 namespace Intersect.Client.Core;
@@ -291,7 +290,7 @@ public static partial class AndroidBridge
         });
         try
         {
-            Network.SendPacket(new EventInputVariablePacket(KabraSkinsWire,
+            Network.SendPacket(new Intersect.Network.Packets.Client.EventInputVariablePacket(KabraSkinsWire,
                 false, 1, json));
             _kabraWalletWaiting = request;
             _kabraWalletPending = operation;
