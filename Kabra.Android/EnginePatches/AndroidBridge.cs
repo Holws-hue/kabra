@@ -9,7 +9,7 @@ namespace Intersect.Client.Core;
 /// may run in a worker, but MonoGame Game creation, view attachment and Run()
 /// MUST execute on the Android UI thread.
 /// </summary>
-public static class AndroidBridge
+public static partial class AndroidBridge
 {
     private static readonly object Sync = new();
     private static readonly ConcurrentQueue<Action> GameInputQueue = new();
@@ -353,6 +353,8 @@ public static class AndroidBridge
         };
         panel.AddView(controlsToggle, new global::Android.Widget.LinearLayout.LayoutParams(
             Dp(activity, 72), Dp(activity, 38)));
+        InstallNativeKabraUi(activity, frame);
+        panel.BringToFront();
         activity.SetContentView(frame);
         lock (Sync)
         {
@@ -597,6 +599,7 @@ public static class AndroidBridge
             if (changed) _mobileControlsDisplayed = inGame;
         }
         if (!changed || activity == null || panel == null) return;
+        UpdateNativeKabraUi(inGame);
         if (!inGame) Intersect.Client.MonoGame.Input.AndroidTouchInput.ReleaseAll();
         activity.RunOnUiThread(() =>
         {
@@ -760,6 +763,7 @@ public static class AndroidBridge
         }
         Report("ANDROID_BRIDGE_STOP");
         Intersect.Client.MonoGame.Input.AndroidTouchInput.ReleaseAll();
+        StopNativeKabraUi();
         ReportCleanExit();
         if (game == null || activity == null) return;
         activity.RunOnUiThread(() =>
