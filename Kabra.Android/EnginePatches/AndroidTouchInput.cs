@@ -12,6 +12,7 @@ internal static class AndroidTouchInput
     private static readonly HashSet<Keys> VirtualKeys = new();
     private static readonly HashSet<Keys> TapKeys = new();
     private static float _analogX, _analogY;
+    private static bool _mapKeyWasDown;
     private static readonly Queue<string> TextQueue = new();
     private static bool _leftPressed, _rightPressed, _virtualPointerReady;
     private static float _cursorX, _cursorY;
@@ -84,6 +85,7 @@ internal static class AndroidTouchInput
             VirtualKeys.Clear();
             TapKeys.Clear();
             _analogX = _analogY = 0f;
+            _mapKeyWasDown = false;
             _leftPressed = false;
             _rightPressed = false;
             TextQueue.Clear();
@@ -106,6 +108,11 @@ internal static class AndroidTouchInput
             if (_analogY < -threshold) { keys.Add(Keys.Up); keys.Add(Keys.W); }
             else if (_analogY > threshold) { keys.Add(Keys.Down); keys.Add(Keys.S); }
         }
+        // Honor the original PC's M shortcut on a hardware keyboard too.
+        var mapPressed = isInGame && keys.Contains(Keys.M);
+        if (mapPressed && !_mapKeyWasDown)
+            Intersect.Client.Core.AndroidBridge.KabraMapKeyPressed();
+        _mapKeyWasDown = mapPressed;
         return new KeyboardState(keys.Distinct().ToArray(), keyboard.CapsLock, keyboard.NumLock);
     }
 
