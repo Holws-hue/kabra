@@ -3,6 +3,7 @@ using Android.Widget;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.Text;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using System.Linq;
 
@@ -81,12 +82,12 @@ public static partial class AndroidBridge
         {
             Hint = hint,
             TextSize = 13,
-            SingleLine = true,
             InputType = password
                 ? InputTypes.ClassText | InputTypes.TextVariationPassword
                 : email ? InputTypes.ClassText | InputTypes.TextVariationEmailAddress
                         : InputTypes.ClassText
         };
+        field.SetSingleLine(true);
         field.SetHintTextColor(Color.Rgb(166, 164, 169));
         field.SetTextColor(Color.White);
         field.Background = NativeBackground(activity);
@@ -222,6 +223,8 @@ public static partial class AndroidBridge
         main.RequestFocus();
         Report("KABRA_NATIVE_ADAPTIVE_UI_READY");
     }
+
+    public static void NativeNotify(string status) => NativeStatus(status);
 
     private static void NativeStatus(string status)
     {
