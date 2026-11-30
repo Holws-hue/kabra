@@ -873,6 +873,7 @@ replace_once(packet_handler, 'var entity = new Resource(packet.EntityId, packet)
 # Map the unmodified core's assembly access via a bridge inside Client.Core.
 for name, dest in [
     ("AndroidBridge.cs", root / "Intersect.Client.Core" / "Core" / "AndroidBridge.cs"),
+    ("AndroidMobileHud.cs", root / "Intersect.Client.Core" / "Core" / "AndroidMobileHud.cs"),
     ("AndroidNativeUi.cs", root / "Intersect.Client.Core" / "Core" / "AndroidNativeUi.cs"),
     ("AndroidTouchInput.cs", root / "Intersect.Client.Core" / "MonoGame" / "Input" / "AndroidTouchInput.cs"),
     ("AndroidGlobalAliases.cs", root / "Intersect.Client.Core" / "Core" / "AndroidGlobalAliases.cs"),
