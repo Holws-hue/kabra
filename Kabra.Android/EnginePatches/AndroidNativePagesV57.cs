@@ -24,6 +24,10 @@ public static partial class AndroidBridge
     private static readonly List<(int Profession, TextView View)> KabraProfessionReadouts = new();
     private static global::Android.App.AlertDialog? _kabraCharacterDialog;
     private static global::Android.App.AlertDialog? _kabraInventoryDialog;
+    private static volatile bool _kabraInventoryOpen;
+    private static long _kabraInventoryNextRefresh;
+    private static LinearLayout? _kabraInventoryContents;
+    private static KabraItemNative[] _kabraInventoryRows = Array.Empty<KabraItemNative>();
     private static global::Android.App.AlertDialog? _kabraSkinsDialog;
     private static TextView? _kabraSkinTitle, _kabraSkinPrice, _kabraSkinWallet, _kabraSkinStatus;
     private static ImageView? _kabraSkinPreviewSelf, _kabraSkinPreviewTarget;
@@ -31,7 +35,7 @@ public static partial class AndroidBridge
     private static bool _kabraSkinTheme;
     private static int _kabraSkinIndex;
 
-    private readonly record struct KabraItemNative(int Slot, string Name, string Icon, int Quantity);
+    private readonly record struct KabraItemNative(int Slot, Guid Id, string Name, string Icon, int Quantity, bool Equipped);
     private readonly record struct KabraCharacterNative(
         string Name, string Class, string Face, int Level, int Attack,
         int Defense, int Speed, int Ability, int Resist, int Points,
@@ -48,8 +52,9 @@ public static partial class AndroidBridge
             if (inventoryItem == null || inventoryItem.ItemId == Guid.Empty ||
                 inventoryItem.Quantity <= 0) continue;
             var desc = ItemBase.Get(inventoryItem.ItemId);
-            allItems.Add(new KabraItemNative(i, desc?.Name ?? "Objeto desconocido",
-                desc?.Icon ?? "", inventoryItem.Quantity));
+            allItems.Add(new KabraItemNative(i, inventoryItem.ItemId,
+                desc?.Name ?? "Objeto desconocido", desc?.Icon ?? "",
+                inventoryItem.Quantity, me.MyEquipment?.Contains(i) == true));
         }
         var equipment = new List<string>();
         if (me.MyEquipment != null)
@@ -248,7 +253,7 @@ public static partial class AndroidBridge
     }
 
     private static LinearLayout KabraBuildWalletLine(
-        global::Microsoft.Xna.Framework.AndroidGameActivity activity)
+        global::Microsoft.Xna.Framework.AndroidGameActivity activity, string source = "hud")
     {
         var line = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
         foreach (var item in new[] { ("Bronce", "bronce"), ("Plata", "plata"), ("Oro", "oro") })
@@ -258,7 +263,8 @@ public static partial class AndroidBridge
             one.AddView(KabraImage(activity,
                     "gui/kabra_moneda_" + item.Item2 + "_24.png"),
                 new LinearLayout.LayoutParams(Dp(activity, 20), Dp(activity, 20)));
-            var value = KabraText(activity, " —", 10, true);
+            var value = KabraText(activity, item.Item1 + " —", 10, true);
+            value.Tag = new Java.Lang.String(source);
             value.Gravity = GravityFlags.CenterVertical;
             one.AddView(value, new LinearLayout.LayoutParams(-2, Dp(activity, 24)));
             line.AddView(one, new LinearLayout.LayoutParams(0, Dp(activity, 24), 1f));
@@ -275,38 +281,15 @@ public static partial class AndroidBridge
         var title = KabraText(activity, "INVENTARIO · " + c.Name, 14, true);
         title.Gravity = GravityFlags.Center;
         root.AddView(title, new LinearLayout.LayoutParams(-1, Dp(activity, 29)));
-        root.AddView(KabraBuildWalletLine(activity),
-            new LinearLayout.LayoutParams(-1, Dp(activity, 27)));
+        root.AddView(KabraBuildWalletLine(activity, "inventory"),
+            new LinearLayout.LayoutParams(-1, Dp(activity, 30)));
 
-        var contents = KabraPanel(activity);
-        if (c.Inventory.Length == 0)
-            contents.AddView(KabraText(activity, "El inventario está vacío.", 12));
-        foreach (var item in c.Inventory.Take(150))
-        {
-            var row = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
-            row.SetGravity(GravityFlags.CenterVertical);
-            row.AddView(KabraImage(activity, "items/" + item.Icon),
-                new LinearLayout.LayoutParams(Dp(activity, 36), Dp(activity, 36)));
-            var txt = KabraText(activity,
-                $"{item.Name}  ×{item.Quantity}", 11);
-            txt.Gravity = GravityFlags.CenterVertical;
-            row.AddView(txt, new LinearLayout.LayoutParams(0, Dp(activity, 40), 1f));
-            var use = NativeButton(activity, "USAR");
-            var slotIndex = item.Slot;
-            use.Click += (_, _) => GameInputQueue.Enqueue(() =>
-            {
-                var me = Globals.Me;
-                if (me == null || slotIndex >= me.Inventory.Length ||
-                    me.Inventory[slotIndex]?.ItemId == Guid.Empty) return;
-                me.TryUseItem(slotIndex);
-            });
-            row.AddView(use, new LinearLayout.LayoutParams(Dp(activity, 76),
-                Dp(activity, 34)));
-            contents.AddView(row);
-        }
+        _kabraInventoryContents = KabraPanel(activity);
+        _kabraInventoryRows = Array.Empty<KabraItemNative>();
+        KabraBindInventoryRows(activity, c.Inventory);
 
         var screenH = activity.Resources?.DisplayMetrics?.HeightPixels ?? 900;
-        root.AddView(KabraScroll(activity, contents,
+        root.AddView(KabraScroll(activity, _kabraInventoryContents,
             Math.Clamp((int)(screenH / (activity.Resources?.DisplayMetrics?.Density ?? 1f))
                 - 168, 170, 352)));
         var controls = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
@@ -324,10 +307,65 @@ public static partial class AndroidBridge
         root.AddView(controls);
         _kabraInventoryDialog = new global::Android.App.AlertDialog.Builder(activity)
             .SetView(root).Create();
+        _kabraInventoryDialog.DismissEvent += (_, _) =>
+        {
+            _kabraInventoryOpen = false;
+            _kabraInventoryContents = null;
+            _kabraInventoryRows = Array.Empty<KabraItemNative>();
+            KabraWalletReadouts.RemoveAll(readout => readout.View.Tag?.ToString() == "inventory");
+        };
         _kabraInventoryDialog.Show();
+        _kabraInventoryOpen = true;
         _kabraInventoryDialog.Window?.SetLayout(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
         KabraRefreshNativePages();
+    }
+
+    private static void KabraTickNativeInventory()
+    {
+        if (!_kabraInventoryOpen || Environment.TickCount64 < _kabraInventoryNextRefresh) return;
+        _kabraInventoryNextRefresh = Environment.TickCount64 + 450;
+        var activity = _nativeActivity;
+        var snapshot = KabraCaptureCharacter();
+        if (activity != null && snapshot != null)
+            activity.RunOnUiThread(() =>
+            {
+                if (_kabraInventoryOpen && !_kabraInventoryRows.SequenceEqual(snapshot.Value.Inventory))
+                    KabraBindInventoryRows(activity, snapshot.Value.Inventory);
+            });
+    }
+
+    private static void KabraBindInventoryRows(
+        global::Microsoft.Xna.Framework.AndroidGameActivity activity, KabraItemNative[] items)
+    {
+        var contents = _kabraInventoryContents;
+        if (contents == null) return;
+        _kabraInventoryRows = items;
+        contents.RemoveAllViews();
+        if (items.Length == 0)
+            contents.AddView(KabraText(activity, "El inventario está vacío."));
+        foreach (var item in items)
+        {
+            var row = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
+            row.SetGravity(GravityFlags.CenterVertical);
+            row.AddView(KabraImage(activity, "items/" + item.Icon),
+                new LinearLayout.LayoutParams(Dp(activity, 36), Dp(activity, 42)));
+            var name = KabraText(activity, $"{item.Name}  ×{item.Quantity}" +
+                (item.Equipped ? " · equipado" : ""), 12);
+            name.Gravity = GravityFlags.CenterVertical;
+            row.AddView(name, new LinearLayout.LayoutParams(0, Dp(activity, 44), 1f));
+            var use = NativeButton(activity, item.Equipped ? "RETIRAR" : "USAR");
+            use.Click += (_, _) => GameInputQueue.Enqueue(() =>
+            {
+                var me = Globals.Me;
+                if (me == null || me.IsDisposed || Globals.ConnectionLost ||
+                    item.Slot >= me.Inventory.Length ||
+                    me.Inventory[item.Slot]?.ItemId != item.Id) return;
+                me.TryUseItem(item.Slot);
+            });
+            row.AddView(use, new LinearLayout.LayoutParams(Dp(activity, 94), Dp(activity, 44)));
+            contents.AddView(row);
+        }
     }
 
     internal static void KabraOpenSkinShop(bool themes)
@@ -523,7 +561,7 @@ public static partial class AndroidBridge
                     "Oro" => wallet.Gold,
                     _ => -1
                 };
-                view.Text = WalletAmount(amount);
+                view.Text = currency + " " + WalletAmount(wallet.Ready ? amount : -1);
             }
             var professions = KabraGetProfessions();
             var names = new[] { "Pesca", "Minería", "Tala", "Agricultura", "Cocina" };
@@ -568,3 +606,4 @@ public static partial class AndroidBridge
         _kabraSkinClear = null;
     }
 }
+

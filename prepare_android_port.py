@@ -924,6 +924,18 @@ replace_once(entity_src, '        return Math.Min(1000f, time);',
         return Math.Min(1000f, time);
 #endif''')
 
+for sprite, indent in (("texture", 16), ("paperdollTex", 8)):
+    padding = " " * indent
+    draw = f"{padding}Graphics.DrawGameTexture({sprite}, srcRectangle, destRectangle, renderColor);"
+    replace_once(entity_src, draw, f"""#if ANDROID
+{padding}var androidSource = srcRectangle;
+{padding}var androidDestination = destRectangle;
+{padding}AndroidBridge.KabraAdjustPlayerSprite(this, ref androidSource, ref androidDestination);
+{padding}Graphics.DrawGameTexture({sprite}, androidSource, androidDestination, renderColor);
+#else
+{draw}
+#endif""")
+
 # Map the unmodified core's assembly access via a bridge inside Client.Core.
 for name, dest in [
     ("AndroidBridge.cs", root / "Intersect.Client.Core" / "Core" / "AndroidBridge.cs"),
@@ -939,3 +951,4 @@ for name, dest in [
 ]:
     dest.write_bytes((base / name).read_bytes())
 print("ANDROID_SOURCE_PATCH_APPLIED", root)
+

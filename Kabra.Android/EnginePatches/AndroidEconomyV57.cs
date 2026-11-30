@@ -217,8 +217,9 @@ public static partial class AndroidBridge
                     : "Sin respuesta del monedero, reintentando consulta.";
                 _kabraWalletLastQuery = now;
             }
-            if (_kabraWalletWaiting == Guid.Empty &&
-                now - _kabraWalletLastQuery > (_kabraWalletReady ? 15000 : 4000))
+            if (!Globals.ConnectionLost && _kabraWalletWaiting == Guid.Empty &&
+                (_kabraWalletLastQuery == 0 ||
+                    now - _kabraWalletLastQuery > (_kabraWalletReady ? 15000 : 4000)))
                 KabraSkinSendCore("state", 0, me);
         }
     }
@@ -290,14 +291,14 @@ public static partial class AndroidBridge
         });
         try
         {
-            Intersect.Client.Networking.Network.SendPacket(new Intersect.Network.Packets.Client.EventInputVariablePacket(KabraSkinsWire,
-                false, 1, json));
             _kabraWalletWaiting = request;
             _kabraWalletPending = operation;
             _kabraWalletPendingSkin = id;
             _kabraWalletDeadline = Environment.TickCount64 + 7000;
             _kabraWalletLastQuery = Environment.TickCount64;
             _kabraWalletNotice = "Esperando respuesta del servidor...";
+            Intersect.Client.Networking.Network.SendPacket(new Intersect.Network.Packets.Client.EventInputVariablePacket(KabraSkinsWire,
+                false, 1, json));
             Report("KABRA_V57_SKIN_REQUEST: " + operation);
         }
         catch (Exception ex)
@@ -436,3 +437,4 @@ public static partial class AndroidBridge
         }
     }
 }
+

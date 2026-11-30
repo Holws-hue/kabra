@@ -574,7 +574,12 @@ public static partial class AndroidBridge
     {
         KabraTickProtocol(inGame);
         KabraSkinTick(inGame);
-        if (inGame) { RefreshKabraMobileHud(); RefreshKabraNativeInfo(); }
+        if (inGame)
+        {
+            KabraTickNativeInventory();
+            RefreshKabraMobileHud();
+            RefreshKabraNativeInfo();
+        }
         AndroidGameActivity? activity;
         global::Android.Widget.LinearLayout? panel;
         bool changed;
@@ -765,3 +770,4 @@ public static partial class AndroidBridge
         });
     }
 }
+

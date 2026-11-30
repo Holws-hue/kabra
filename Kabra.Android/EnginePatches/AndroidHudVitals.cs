@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
-using System.Collections.Generic;
 using Android.Views;
 using Android.Widget;
 using Android.Graphics;
@@ -32,6 +31,7 @@ public static partial class AndroidBridge
     private static readonly Dictionary<string, TextView> KabraStatusReadouts = new();
     private static long _kabraUiNextRefresh;
     private static TextView? _kabraChatMessages;
+    private static ScrollView? _kabraChatScroll;
     private static TextView? _kabraRadarMapLabel;
     private static KabraNativeRadarView? _kabraRadarView;
     private static LinearLayout? _kabraStatusDrawer;
@@ -86,16 +86,18 @@ public static partial class AndroidBridge
             MobileColor.Rgb(225, 199, 148), true);
         chatTitle.Click += (_, _) => NativeOpenChat();
         chat.AddView(chatTitle, new LinearLayout.LayoutParams(-1, D(20)));
-        _kabraChatMessages = NativeText(activity, "", 10, MobileColor.Rgb(243, 235, 216));
-        _kabraChatMessages.Gravity = GravityFlags.Top;
-        _kabraChatMessages.SetMaxLines(4);
-        chat.AddView(_kabraChatMessages, new LinearLayout.LayoutParams(-1, 0, 1f));
+        _kabraChatMessages = NativeText(activity, "", 12, MobileColor.Rgb(243, 235, 216));
+        _kabraChatMessages.Gravity = GravityFlags.Start | GravityFlags.Top;
+        _kabraChatMessages.SetPadding(D(3), D(2), D(3), D(2));
+        _kabraChatScroll = new ScrollView(activity);
+        _kabraChatScroll.AddView(_kabraChatMessages, new ScrollView.LayoutParams(-1, -2));
+        chat.AddView(_kabraChatScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         var chatSend = MobileAction(activity, "ESCRIBIR MENSAJE", NativeOpenChat);
         chat.AddView(chatSend, new LinearLayout.LayoutParams(-1, D(27)));
-        var chatParams = new FrameLayout.LayoutParams(D(286), D(124),
-            GravityFlags.Left | GravityFlags.Bottom);
-        chatParams.LeftMargin = D(8);
-        chatParams.BottomMargin = D(167);
+        var chatParams = new FrameLayout.LayoutParams(D(252), D(120),
+            GravityFlags.Right | GravityFlags.Bottom);
+        chatParams.RightMargin = D(166);
+        chatParams.BottomMargin = D(83);
         hud.AddView(chat, chatParams);
 
         // Native circular compass/radar. Position comes from the actual player.
@@ -212,8 +214,8 @@ public static partial class AndroidBridge
 
         var mapName = Intersect.Client.Maps.MapInstance.Get(me.MapId)?.Name ?? "Mapa desconocido";
         var messages = Intersect.Client.Interface.Game.Chat.ChatboxMsg.GetMessages();
-        var last = string.Join("\n", messages.TakeLast(3)
-            .Select(x => x.Message ?? "").Where(x => !string.IsNullOrWhiteSpace(x)));
+        var last = string.Join("\n", messages.TakeLast(12)
+            .Select(x => x.Message).Where(x => !string.IsNullOrWhiteSpace(x)));
         var snapshot = new KabraNativeVitalsSnapshot(
             me.Name ?? "", me.Level, me.Vital[hp], me.MaxVital[hp],
             me.Vital[mp], me.MaxVital[mp], me.Experience,
@@ -244,7 +246,12 @@ public static partial class AndroidBridge
             }
             KabraRefreshStatusIndicators(kabraState);
             _kabraExperienceText!.Text = $"EXP {snapshot.Experience:N0}  ·  Monedero: dentro del inventario";
-            _kabraChatMessages!.Text = snapshot.Chat;
+            if (_kabraChatMessages != null && _kabraChatMessages.Text != snapshot.Chat)
+            {
+                _kabraChatMessages.Text = snapshot.Chat;
+                var scroll = _kabraChatScroll;
+                scroll?.Post(() => scroll?.FullScroll(FocusSearchDirection.Down));
+            }
             _kabraRadarMapLabel!.Text = snapshot.Map;
             _kabraLastMapName = snapshot.Map;
             _kabraLastX = snapshot.X;
@@ -302,6 +309,7 @@ public static partial class AndroidBridge
         KabraStatusReadouts.Clear();
         _kabraUiNextRefresh = 0;
         _kabraChatMessages = null;
+        _kabraChatScroll = null;
         _kabraRadarMapLabel = null;
         _kabraRadarView = null;
         _kabraStatusDrawer = null;
@@ -316,3 +324,4 @@ internal sealed class KabraNativeRadarView : KabraMobileMapSurface
 {
     public KabraNativeRadarView(Android.Content.Context ctx) : base(ctx, false) { }
 }
+

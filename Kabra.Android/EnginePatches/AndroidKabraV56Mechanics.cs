@@ -39,7 +39,11 @@ public static partial class AndroidBridge
     private static long _kabraOxygenAt;
     private static long _kabraProtocolNextTick, _kabraProtocolLastHudNotice;
     private static long _kabraJumpNext, _kabraJumpAcceptedAt;
-    private static bool _kabraJumpAccepted;
+    private static long _kabraJumpRequestedAt;
+    private static long _kabraSwimNextReady;
+    private static int _kabraSwimReadyTries;
+    private static long _kabraWetSince;
+    private static long _kabraDrySince;
 
     public readonly record struct KabraServerSnapshot(
         int Stamina, int MaxStamina, bool Running, bool Exhausted,
@@ -91,8 +95,12 @@ public static partial class AndroidBridge
             var now = Environment.TickCount64;
             if (now < _kabraJumpNext) return;
             _kabraJumpNext = now + 1000;
-            if (KabraSendChatCommand("/kabra-swim63 jump"))
-                Report("KABRA_V57_JUMP_SENT_TO_SERVER");
+            lock (KabraProtocolGate)
+            {
+                if (KabraIsSwimming(now)) return;
+                if (KabraSendChatCommand("/kabra-swim63 jump"))
+                    _kabraJumpRequestedAt = now;
+            }
         });
     }
 
@@ -122,7 +130,10 @@ public static partial class AndroidBridge
         _kabraProtocolNextTick = 0;
         _kabraJumpNext = 0;
         _kabraJumpAcceptedAt = 0;
-        _kabraJumpAccepted = false;
+        _kabraJumpRequestedAt = 0;
+        _kabraSwimNextReady = 0;
+        _kabraSwimReadyTries = 0;
+        _kabraWetSince = _kabraDrySince = 0;
     }
 
     private static bool KabraSendChatCommand(string text)
@@ -169,6 +180,13 @@ public static partial class AndroidBridge
             if (now < _kabraProtocolNextTick) return;
             _kabraProtocolNextTick = now + 50;
 
+            if (!Globals.ConnectionLost && _kabraSwimReadyTries < 2 && now >= _kabraSwimNextReady)
+            {
+                _kabraSwimNextReady = now + 1800;
+                if (KabraSendChatCommand("/kabra-swim63 ready"))
+                    _kabraSwimReadyTries++;
+            }
+
             // Exactly the Windows client's two probe attempts for server max.
             if (_kabraMaxStamina < 1 && _kabraProbeCount < 2 && now >= _kabraProbeNextSend)
             {
@@ -210,11 +228,44 @@ public static partial class AndroidBridge
     {
         lock (KabraProtocolGate)
         {
-            // Exact multipliers observed in Windows KabraMotion.Scale.
-            if (normal > 0 && _kabraRunAccepted > 0 && _kabraRunRequested
-                && entity == Globals.Me && entity.Id == _kabraProtocolOwner)
+            if (normal <= 0 || entity != Globals.Me || entity.Id != _kabraProtocolOwner)
+                return normal;
+            if (KabraIsSwimming(Environment.TickCount64)) return normal * 1.55f;
+            if (_kabraRunAccepted > 0 && _kabraRunRequested)
                 return normal * (_kabraRunAccepted >= 2 ? 0.75f : 0.8f);
             return normal;
+        }
+    }
+
+    private static bool KabraIsSwimming(long now) =>
+        _kabraOxygenUsed >= 0 && _kabraOxygenAt > 0 && now - _kabraOxygenAt <= 4000;
+
+    public static void KabraAdjustPlayerSprite(Entity entity, ref global::Intersect.Client.Framework.GenericClasses.FloatRect source,
+        ref global::Intersect.Client.Framework.GenericClasses.FloatRect destination)
+    {
+        // Adjust only the visible sprite and paperdoll. Tile coordinates and hit detection remain server-driven.
+        if (entity != Globals.Me) return;
+        lock (KabraProtocolGate)
+        {
+            if (entity.Id != _kabraProtocolOwner || source.Height <= 0 || destination.Height <= 0) return;
+            var now = Environment.TickCount64;
+            var swimming = KabraIsSwimming(now);
+            var depth = swimming ? Math.Clamp((now - _kabraWetSince) / 190f, 0f, 1f)
+                : _kabraDrySince > 0 ? 1f - Math.Clamp((now - _kabraDrySince) / 230f, 0f, 1f) : 0f;
+            if (depth > 0)
+            {
+                var height = Math.Clamp(MathF.Round(source.Height * (1f - 0.58f * depth)), 1f, source.Height);
+                var fraction = height / source.Height;
+                var bob = swimming ? MathF.Sin((now % 1000000) * 0.0093f) * 0.75f : 0f;
+                destination.Y += destination.Height * (1f - fraction) + bob;
+                destination.Height *= fraction;
+                source.Height = height;
+            }
+            else if (_kabraJumpAcceptedAt > 0 && now - _kabraJumpAcceptedAt < 410)
+            {
+                var progress = (now - _kabraJumpAcceptedAt) / 410f;
+                destination.Y -= 13f * MathF.Sin(progress * MathF.PI);
+            }
         }
     }
 
@@ -332,10 +383,10 @@ public static partial class AndroidBridge
                 const string header = "[KABRA_SWIM63]";
                 if (message == header + "J:1" || message == header + "J:0")
                 {
-                    _kabraJumpAccepted = message.EndsWith("1", StringComparison.Ordinal);
-                    _kabraJumpAcceptedAt = now;
-                    Report(_kabraJumpAccepted ? "KABRA_V57_JUMP_ACCEPTED_BY_SERVER" :
-                        "KABRA_V57_JUMP_REJECTED_BY_SERVER");
+                    if (_kabraJumpRequestedAt > 0 && now - _kabraJumpRequestedAt < 2500
+                        && message == header + "J:1" && !KabraIsSwimming(now))
+                        _kabraJumpAcceptedAt = now;
+                    _kabraJumpRequestedAt = 0;
                 }
                 if (message.StartsWith(header + "S:", StringComparison.Ordinal) &&
                     int.TryParse(message.AsSpan((header + "S:").Length),
@@ -343,6 +394,17 @@ public static partial class AndroidBridge
                     && oxygenUsed >= -1 && oxygenUsed <= 12000
                     && (header + "S:" + oxygenUsed.ToString(CultureInfo.InvariantCulture)) == message)
                 {
+                    var wasSwimming = KabraIsSwimming(now);
+                    if (oxygenUsed >= 0 && !wasSwimming)
+                    {
+                        _kabraWetSince = now;
+                        _kabraDrySince = 0;
+                        _kabraJumpAcceptedAt = 0;
+                    }
+                    else if (oxygenUsed < 0 && wasSwimming)
+                    {
+                        _kabraDrySince = now;
+                    }
                     _kabraOxygenUsed = oxygenUsed;
                     _kabraOxygenAt = now;
                 }
@@ -436,3 +498,4 @@ public static partial class AndroidBridge
     }
 
 }
+
