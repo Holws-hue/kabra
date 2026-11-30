@@ -34,6 +34,20 @@ for asm,typ,pattern,cap in targets:
        if len(x)>390:x=x[:390]
        print(f"{i+1}: {x}")
     print("MATCH_END",asm)
+    if asm == "Kabra.Skins50.Client.dll":
+      for lo,hi in [(3405,3535),(3605,3709),(3900,3960),(3970,4078),(4135,4225)]:
+        print("SOURCE_RANGE_BEGIN",lo,hi)
+        for i in range(lo-1,min(hi,len(lines))):
+          line=lines[i]
+          if len(line)>400:line=line[:400]+"..."
+          print(f"L{i+1}: {line}")
+        print("SOURCE_RANGE_END",lo,hi)
+    if asm == "Kabra.Professions.Client.dll":
+      for lo,hi in [(338,352),(365,388),(419,470)]:
+        print("SOURCE_RANGE_BEGIN",lo,hi)
+        for i in range(lo-1,min(hi,len(lines))): print(f"L{i+1}: {lines[i]}")
+        print("SOURCE_RANGE_END",lo,hi)
+
 # inspect one per-map PNG metadata without opening or exposing image contents
 root=Path(sys.argv[3])
 c=collections.Counter()
