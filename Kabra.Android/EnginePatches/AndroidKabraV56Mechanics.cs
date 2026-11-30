@@ -348,4 +348,57 @@ public static partial class AndroidBridge
                 survivalValid ? now - _kabraSurvivalAt : -1);
         }
     }
+    private static string KabraStatusDescriptionFor(string name)
+    {
+        var s = KabraGetSnapshot();
+        return name switch
+        {
+            "Hambre" => s.Hunger >= 0
+                ? $"Hambre actual: {s.Hunger}%\nDatos recibidos del servidor Kabra. Comé para recuperar."
+                : "Esperando el estado real de hambre del servidor.",
+            "Sed" => s.Thirst >= 0
+                ? $"Hidratación actual: {s.Thirst}%\nDatos recibidos del servidor Kabra. Bebé para recuperar."
+                : "Esperando el estado real de sed del servidor.",
+            "Hemorragia" => s.Bleeding.HasValue
+                ? s.Bleeding.Value
+                    ? $"Hemorragia activa · Usá un vendaje.\nVendajes informados: {s.BandageCharges}."
+                    : "Sin hemorragia según el último informe del servidor."
+                : "Esperando el estado real de hemorragia del servidor.",
+            "Aguante" => s.MaxStamina > 0
+                ? $"Aguante: {s.Stamina} / {s.MaxStamina}\n" +
+                    (s.Exhausted ? "Agotado: soltá CORRER y caminá." :
+                        s.Running ? "El servidor aceptó la carrera." :
+                            "Caminando o descansando.")
+                : "Sin datos de aguante todavía. Se está consultando al servidor.",
+            "Cansancio" => s.Energy >= 0
+                ? $"Reserva de descanso: {s.Energy}%\n" +
+                    (s.SleepMode == 4 ? "Necesitás descansar." : "Estado recibido del servidor.")
+                : "Esperando datos reales de cansancio.",
+            "Sueño" => s.SleepMode >= 0
+                ? $"Sueño: {s.SleepMode switch { 1 => "agotado", 2 => "durmiendo en cama", 3 => "descansado", 4 => "cansado", _ => "normal" }}\n" +
+                    $"Reserva: {s.Energy}%"
+                : "Esperando datos reales del sueño.",
+            "Oxígeno" => s.OxygenUsed >= 0
+                ? $"Oxígeno restante: {Math.Clamp(12000 - s.OxygenUsed, 0, 12000)} ms de 12000 ms.\nDato original de natación del servidor."
+                : "Oxígeno no activo o sin datos del servidor.",
+            _ => "Estado del servidor no disponible."
+        };
+    }
+
+    private static string KabraStatusDescription()
+    {
+        var s = KabraGetSnapshot();
+        string Format(int v, string unit = "%") => v < 0 ? "sin datos" : v + unit;
+        return "ESTADOS REALES DE KABRA V2\n\n" +
+            $"Aguante: {(s.MaxStamina > 0 ? s.Stamina + " / " + s.MaxStamina : "sin datos")}\n" +
+            $"Hambre: {Format(s.Hunger)}\n" +
+            $"Sed: {Format(s.Thirst)}\n" +
+            $"Hemorragia: {(s.Bleeding.HasValue ? (s.Bleeding.Value ? "SÍ" : "NO") : "sin datos")}\n" +
+            $"Cansancio: {Format(s.Energy)}\n" +
+            $"Sueño: {(s.SleepMode < 0 ? "sin datos" : s.SleepMode.ToString())}\n" +
+            $"Enfermedad: {(s.Ill ? "ACTIVA" : "sin aviso activo")}\n" +
+            $"Oxígeno: {(s.OxygenUsed >= 0 ? Math.Clamp(12000 - s.OxygenUsed, 0, 12000) + " ms" : "sin datos")}\n\n" +
+            "Todos los valores proceden de mensajes del servidor. Si no hay datos, no se simulan.";
+    }
+
 }
