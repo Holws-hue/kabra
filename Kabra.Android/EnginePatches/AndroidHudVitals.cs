@@ -52,6 +52,7 @@ public static partial class AndroidBridge
         // PlayerBox: real vitals sourced from Intersect.Client.General.Globals.Me.
         var player = new LinearLayout(activity) { Orientation = Orientation.Vertical };
         _kabraPlayerPanel = player;
+        _mobileLooksApplied = false;
         player.SetPadding(D(10), D(6), D(10), D(6));
         player.Background = NativeBackground(activity);
         _kabraPlayerTitle = NativeText(activity, "KABRA · CARGANDO PERSONAJE", 12,
@@ -252,6 +253,7 @@ public static partial class AndroidBridge
             .Select(x => x.Message).Where(x => !string.IsNullOrWhiteSpace(x)).TakeLast(12));
         var target = me.TargetId != Guid.Empty && me.TargetId != me.Id
             ? me.TargetBox?.MyEntity as global::Intersect.Client.Entities.Entity : null;
+        if (target?.Id != me.TargetId || target?.IsDisposed == true) target = null;
         var snapshot = new KabraNativeVitalsSnapshot(
             me.Name ?? "", me.Level, me.Vital[hp], me.MaxVital[hp],
             me.Vital[mp], me.MaxVital[mp], me.Experience,

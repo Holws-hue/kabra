@@ -697,6 +697,10 @@ public static partial class AndroidBridge
         _nativeGameLayer = null;
         StopKabraMobileHud();
         _nativeForm = null;
+        _nativeMenuColumns = null;
+        _nativeRoster = null;
+        _nativeCharacters = Array.Empty<(int, string, int, string, string)>();
+        _nativeSelectedSlot = -1;
         _nativeFeedback = null;
         _nativeUser = null;
         _nativePassword = null;

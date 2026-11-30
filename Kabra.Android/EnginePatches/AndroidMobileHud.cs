@@ -253,13 +253,6 @@ public static partial class AndroidBridge
         menuParams.TopMargin = D(142);
         root.AddView(_mobileQuickMenu, menuParams);
 
-        // Personalise both the native player HUD and genuine Gwen TargetBox.
-        var brushes = MobileAction(activity, "🎨 DISEÑOS",
-            KabraOpenMobileLooks);
-        var brushParams = new FrameLayout.LayoutParams(D(116), D(31),
-            GravityFlags.Top | GravityFlags.CenterHorizontal);
-        brushParams.TopMargin = D(74);
-        root.AddView(brushes, brushParams);
         root.Clickable = false;
         InstallKabraNativeInfo(activity, root);
         _mobileHudVisible = true;
